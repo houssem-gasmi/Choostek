@@ -1,0 +1,31 @@
+import { Link, Navigate, useLocation } from 'react-router-dom';
+import { ArrowRight, Box, Clock3, Heart } from 'lucide-react';
+import { useApp } from '../store/AppContext';
+
+export function Dashboard() {
+  const { user, authLoading } = useApp();
+  const location = useLocation();
+
+  if (authLoading) {
+    return <section className="container page"><p>Vérification de la session...</p></section>;
+  }
+
+  if (!user) {
+    return <Navigate to="/connexion" replace state={{ returnTo: location.pathname }} />;
+  }
+
+  return <section className="container page">
+    <div className="dashboard-welcome">
+      <div><span className="eyebrow">Espace personnel</span><h1>Bonjour, {user.firstName}.</h1><p>{user.email}</p></div>
+    </div>
+    <div className="dashboard-grid">
+      <div className="dashboard-card highlight"><div className="card-icon"><Heart size={19} /></div><span>Configurations sauvegardées</span><strong>0</strong><small>Vous n’avez pas encore de configuration sauvegardée.</small></div>
+      <div className="dashboard-card"><div className="card-icon"><Box size={19} /></div><span>Commandes en cours</span><strong>0</strong><small>Aucune commande enregistrée.</small></div>
+      <div className="dashboard-card"><div className="card-icon"><Clock3 size={19} /></div><span>Commandes précédentes</span><strong>0</strong><small>Votre historique apparaîtra ici.</small></div>
+    </div>
+    <div className="dashboard-section">
+      <div className="section-title"><h2>Mes configurations récentes</h2><Link to="/pc-builder" className="text-link">Nouvelle configuration <ArrowRight size={14} /></Link></div>
+      <div className="empty"><Heart size={30} /><h3>Aucune configuration sauvegardée</h3><p>Créez une configuration dans le PC Builder pour la retrouver ici.</p><Link to="/pc-builder" className="button">Ouvrir PC Builder</Link></div>
+    </div>
+  </section>;
+}
