@@ -68,16 +68,17 @@ Make sure you have the following installed:
 
     ### Product catalogue
 
-    The API reads catalogue records from MongoDB's `products` collection. On the first
-    startup with an empty collection, the backend inserts the starter catalogue once.
-    After that, MongoDB is the source of truth; changes made to product documents are
-    returned by the catalogue and PC Builder APIs.
+    The API reads catalogue records from MongoDB's `products` collection. At startup,
+    the backend inserts any missing demo catalogue entries without replacing existing
+    product details. These records have indicative prices/stock and illustrative images;
+    replace them with verified offers before using the site for sales.
 
     - `GET /api/products` returns the catalogue.
     - `GET /api/products/:productId` returns one product by its stable `productId`.
 
     Product documents use `productId`, `name`, `brand`, `category`, `price`, `stock`,
-    `specs`, and `image`; `wattage` and `socket` are optional. Categories are `CPU`,
+    `specs`, and `image`; `wattage`, `socket`, and the `isDemo` display flag are optional.
+    Categories are `CPU`,
     `GPU`, `Carte mère`, `RAM`, `Stockage`, `Alimentation`, and `Boîtier`.
 
     ### PC analysis with Gemini

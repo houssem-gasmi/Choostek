@@ -32,5 +32,36 @@ export function ForgotPassword() {
     }
   };
 
-  return <section className="auth-page"><div className="auth-card"><div className="auth-brand">Choos<span>Tek</span></div><Link className="back" to="/connexion"><ArrowLeft size={15} /> Retour à la connexion</Link><span className="eyebrow">{token ? 'Nouveau mot de passe' : 'Récupération du compte'}</span><h1>{token ? 'Réinitialisez votre mot de passe.' : 'Mot de passe oublié ?'}</h1><p>{token ? 'Choisissez un nouveau mot de passe sécurisé.' : 'Saisissez votre email et nous vous enverrons un lien de réinitialisation.'}</p><form onSubmit={submit}>{token ? <><label>Nouveau mot de passe<input name="password" required minLength={6} type="password" placeholder="••••••••" /></label><label>Confirmer le mot de passe<input name="confirmPassword" required minLength={6} type="password" placeholder="••••••••" /></label></> : <label>Adresse email<input name="email" required type="email" placeholder="vous@exemple.tn" /></label>}{error && <div className="auth-error" role="alert">{error}</div>}{message && <div className="auth-success" role="status"><CheckCircle2 size={15} /> {message}</div>}<button className="button wide" disabled={loading} type="submit">{loading ? 'Traitement...' : token ? 'Modifier le mot de passe' : 'Envoyer le lien'}</button></form><small className="secure"><LockKeyhole size={13} /> Vos données sont protégées</small></div><div className="auth-aside"><CheckCircle2 size={22} /><h2>Récupérez votre accès.</h2><p>Le système ChoosTek protège votre compte avec un lien temporaire envoyé par email.</p></div></section>;
+  return <section className="auth-page">
+    <div className="auth-container">
+      <header className="auth-intro">
+        <span className="auth-kicker"><i /> Plateforme MERH <b>•</b> Espace membre</span>
+        <h1>{token ? 'Choisissez un nouveau' : 'Récupérez votre'}<br /><span>mot de passe</span></h1>
+        <p>{token ? 'Définissez un nouveau mot de passe pour votre compte ChoosTek.' : 'Saisissez l’adresse email associée à votre compte pour recevoir un lien de réinitialisation.'}</p>
+      </header>
+
+      <div className="auth-card">
+        <div className="auth-notice">
+          <span className="auth-notice-icon"><LockKeyhole size={16} /></span>
+          <div><strong>{token ? 'Nouveau mot de passe' : 'Récupération du compte'}</strong><span>Le formulaire sécurisé vous aidera à retrouver l’accès à votre compte.</span></div>
+        </div>
+
+        <form onSubmit={submit}>
+          {token ? <>
+            <label className="auth-field"><span>Nouveau mot de passe</span><input name="password" required minLength={6} type="password" autoComplete="new-password" placeholder="••••••••" /></label>
+            <label className="auth-field"><span>Confirmer le mot de passe</span><input name="confirmPassword" required minLength={6} type="password" autoComplete="new-password" placeholder="••••••••" /></label>
+          </> : <label className="auth-field"><span>Adresse email</span><input name="email" required type="email" autoComplete="email" placeholder="vous@exemple.tn" /></label>}
+          {error && <div className="auth-error" role="alert">{error}</div>}
+          {message && <div className="auth-success" role="status"><CheckCircle2 size={15} /> {message}</div>}
+          <button className="button wide auth-submit" disabled={loading} type="submit">{loading ? 'Traitement...' : token ? 'Modifier le mot de passe' : 'Envoyer le lien'}</button>
+        </form>
+
+        <div className="auth-switch">
+          <span>RETOUR À VOTRE ESPACE</span>
+          <Link to="/connexion"><ArrowLeft size={14} /> Retour à la connexion</Link>
+        </div>
+      </div>
+      <div className="auth-trust"><span><LockKeyhole size={14} /> Récupération de compte</span><span><CheckCircle2 size={14} /> Assistance ChoosTek</span></div>
+    </div>
+  </section>;
 }

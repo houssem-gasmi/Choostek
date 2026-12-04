@@ -170,7 +170,7 @@ export function Builder() {
                   >
                     <img src={product.image} alt="" />
                     <span><b>{product.name}</b><small>{product.specs}</small></span>
-                    <strong>{product.price.toLocaleString('fr-FR')} DT</strong>
+                    <strong>{product.price.toLocaleString('fr-FR')} DT{product.isDemo ? '*' : ''}</strong>
                   </button>)
                     : <p>Aucun composant disponible pour cette catégorie.</p>}
             </div>}
@@ -185,6 +185,7 @@ export function Builder() {
           <div><span>Puissance renseignée</span><b>{knownWattage} W</b></div>
           <div><span>Total estimé</span><b>{total.toLocaleString('fr-FR')} DT</b></div>
         </div>
+        {selectedProducts.some((product) => product.isDemo) && <small className="demo-product-note">* Prix et stocks indicatifs; photos illustratives.</small>}
 
         <section className="ai-advisor auto">
           <div className="ai-header"><div className="ai-icon"><Sparkles size={16} /></div><div><b>Votre profil PC</b><small>Ces détails sont enregistrés avec votre compte.</small></div></div>

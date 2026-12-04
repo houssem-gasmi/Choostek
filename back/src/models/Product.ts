@@ -24,6 +24,7 @@ export type ProductRecord = {
   image: string;
   wattage?: number;
   socket?: string;
+  isDemo?: boolean;
 };
 
 // Product specifications are kept as catalog facts for display and AI analysis.
@@ -38,6 +39,7 @@ const ProductSchema = new mongoose.Schema<ProductRecord>({
   image: { type: String, required: true, trim: true },
   wattage: { type: Number, min: 0 },
   socket: { type: String, trim: true },
+  isDemo: { type: Boolean, default: false },
 });
 
 export const ProductModel = mongoose.model<ProductRecord>("Product", ProductSchema);

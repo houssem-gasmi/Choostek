@@ -13,8 +13,10 @@ separate TypeScript applications in this repository.
 - Guest and signed-in carts stored separately in `localStorage`; a guest cart is merged on login.
 - Admin summary for customer/product counts and low-stock products.
 
-Order checkout and saved-build history are UI placeholders; the backend does not currently
-provide order processing.
+The starter catalogue is demonstration data: prices and stock counts are indicative, and
+images are illustrative rather than product photography. Replace them with verified offers
+before using the site for sales. Order checkout and saved-build history are UI placeholders;
+the backend does not currently provide order processing.
 
 ## Application structure
 
@@ -28,7 +30,7 @@ choostek/
 |   |   |-- middlewares/           JWT, role, upload, and error handling
 |   |   |-- models/                Mongoose user, product, and reset-token schemas
 |   |   |-- products/              Catalogue API
-|   |   |-- services/              Email delivery and initial product seeding
+|   |   |-- services/              Email delivery and demonstration catalogue seeding
 |   |   |-- user-management/       Authentication, profile, and password routes
 |   |   |-- index.ts               API entry point and application bootstrap
 |   |-- .env.example               Backend environment-variable template
@@ -141,7 +143,8 @@ Fill in the backend `.env` file:
 
 Keep `.env` out of Git and never put `GEMINI_API_KEY` in frontend configuration. The backend
 loads `.env.local` and `.env` relative to the `back` directory. Startup connects to MongoDB
-and seeds the starter catalogue only when the products collection is empty.
+and inserts any missing demonstration catalogue records without replacing existing
+product details. Known seed records are marked as demo data in the API response.
 
 Run the backend in development:
 

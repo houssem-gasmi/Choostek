@@ -1,4 +1,4 @@
-/* Keep the ChoosTek wordmark dimensions consistent across navigation and auth screens. */
+/* Keep the complete new logo compact in the top navigation. */
 .logo:has(img) {
   display: inline-flex;
   align-items: center;
@@ -6,23 +6,32 @@
   line-height: 0;
 }
 
-.logo img {
+.topbar .logo img,
+.footer-grid .logo img {
+  position: absolute;
+  top: calc(var(--header-logo-width) * -0.167);
+  left: calc(var(--header-logo-width) * -0.45);
   display: block;
-  width: 172px;
-  height: 34px;
-  object-fit: contain;
+  width: calc(var(--header-logo-width) * 4.29);
+  max-width: none;
+  height: auto;
 }
 
-.auth-brand img {
-  display: block;
-  width: 210px;
-  height: 42px;
-  object-fit: contain;
+.topbar .logo,
+.footer-grid .logo {
+  --header-logo-width: 180px;
+  position: relative;
+  width: var(--header-logo-width);
+  height: calc(var(--header-logo-width) * 0.222);
+  overflow: hidden;
 }
 
 @media (max-width: 640px) {
-  .logo img {
-    width: 138px;
-    height: 30px;
+  .topbar .logo {
+    --header-logo-width: 142px;
+  }
+
+  .footer-grid .logo {
+    --header-logo-width: 142px;
   }
 }
