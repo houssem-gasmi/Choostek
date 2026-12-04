@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import { Role } from "../types/types.js";
 
+// TypeScript view of persisted user data, including the saved PC-builder profile.
 export type ChoosTekUserType = {
   firstName: string;
   lastName: string;
@@ -16,6 +17,7 @@ export type ChoosTekUserType = {
   isArchived: boolean;
 };
 
+// Defaults keep new accounts enabled and provide empty values for optional PC preferences.
 const ChoosTekUserSchema = new mongoose.Schema<ChoosTekUserType>({
   firstName: { type: String, required: [true, "FirstName is required"] },
   lastName: { type: String, required: [true, "LastName is required"] },

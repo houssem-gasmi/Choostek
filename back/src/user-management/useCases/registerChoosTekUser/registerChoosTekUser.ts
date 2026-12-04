@@ -7,6 +7,7 @@ import { logger } from "../../../config/loggerSetup.js";
 import validator from "validator";
 import jwt from "jsonwebtoken";  // Import jsonwebtoken to create a token
 
+// Validate the registration form, persist a hashed-password customer, then start a session.
 export const registerChoosTekUserController = async (
   req: Request,
   res: Response<ResponseResult<ResponseWithToken>> 
@@ -58,7 +59,7 @@ export const registerChoosTekUserController = async (
       });
     }
 
-    // Hash password
+    // Store only the bcrypt hash; the submitted password is never persisted as-is.
     const hashedPassword = await bcrypt.hash(password, 10);
 
     // Create new user (default role is "Customer")

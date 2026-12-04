@@ -9,6 +9,7 @@ export function Admin() {
   const location = useLocation();
   const [summary, setSummary] = useState<AdminSummary | null>(null);
   const [error, setError] = useState('');
+  // This guard is for navigation only; the API enforces the actual permission.
   const canAccessAdmin = user && ['SuperAdmin', 'DigitalTeam'].includes(user.role);
 
   useEffect(() => {

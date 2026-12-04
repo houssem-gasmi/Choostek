@@ -3,6 +3,7 @@ import { JwtAuthPayload } from "../types/types.js";
 import jwt from "jsonwebtoken";
 import { ResponseResult } from "../types/types.js";
 
+// Read the signed-in identity from the HTTP-only session cookie before protected handlers run.
 export const verifyToken = (req: Request, res: Response<ResponseResult<null>>, next: NextFunction) => {
   const token = req.cookies.token;
 

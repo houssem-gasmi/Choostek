@@ -1,6 +1,7 @@
 import { logger } from "../config/loggerSetup.js";
 import { ProductModel, ProductRecord } from "../models/Product.js";
 
+// Starter catalogue used only for the first run against an empty products collection.
 const initialProducts: ProductRecord[] = [
   { productId: "cpu-7800", name: "AMD Ryzen 7 7800X3D", brand: "AMD", category: "CPU", price: 1450, stock: 12, specs: "8 cœurs / 16 threads • 4.2 GHz • 96 Mo 3D V-Cache", image: "https://images.unsplash.com/photo-1591799264318-7e6ef8ddb7ea?auto=format&fit=crop&w=700&q=80", wattage: 120, socket: "AM5" },
   { productId: "gpu-4070", name: "Gigabyte RTX 4070 SUPER", brand: "NVIDIA", category: "GPU", price: 2890, stock: 7, specs: "12 Go GDDR6X • DLSS 3 • Ray tracing", image: "https://images.unsplash.com/photo-1591488320449-011701bb6704?auto=format&fit=crop&w=700&q=80", wattage: 220 },
@@ -17,6 +18,7 @@ export async function seedProducts() {
   const productCount = await ProductModel.countDocuments();
   if (productCount > 0) return;
 
+  // Existing catalogue data is never overwritten by the starter seed.
   await ProductModel.insertMany(initialProducts);
   logger.info(`Seeded ${initialProducts.length} initial products into MongoDB.`);
 }

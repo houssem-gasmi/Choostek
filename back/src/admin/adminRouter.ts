@@ -13,12 +13,14 @@ type AdminSummary = {
 
 export const adminRouter = express.Router();
 
+// Only authenticated staff can read aggregate customer and catalogue statistics.
 adminRouter.get(
   "/summary",
   verifyToken,
   verifyRole(["DigitalTeam", "SuperAdmin"]),
   async (_req: Request, res: Response) => {
     try {
+      // Run independent counts in parallel to reduce dashboard response time.
       const [customers, products, lowStockProducts] = await Promise.all([
         ChoosTekUser.countDocuments({ role: "Customer" }),
         ProductModel.countDocuments(),

@@ -1,6 +1,6 @@
 import nodemailer from "nodemailer";
 
-// Ensure you are using the correct environment variables
+// Send account emails through the configured Gmail SMTP credentials.
 export const sendMail = async (subject: string, body: string, email: string) => {
   try {
     // Set up the SMTP transporter using environment variables

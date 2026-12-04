@@ -6,6 +6,7 @@ export type AdminSummary = {
   lowStockProducts: number;
 };
 
+// Request aggregate admin metrics; the browser sends its session cookie with the request.
 export async function getAdminSummary(): Promise<AdminSummary> {
   const response = await fetch(`${API_URL}/admin/summary`, { credentials: 'include' });
   const result = await response.json() as { success: boolean; message: string; data?: AdminSummary };

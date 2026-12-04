@@ -7,6 +7,7 @@ import { ProductModel } from "../models/Product.js";
 import { logger } from "../config/loggerSetup.js";
 import { analyzePcConfiguration, GeminiAnalysisError } from "./geminiAnalysis.js";
 
+// Reject malformed or oversized profiles before they reach MongoDB or Gemini.
 const requestSchema = z.object({
   componentIds: z.array(z.string().trim().min(1).max(100)).max(7),
   profile: z.object({
@@ -17,6 +18,7 @@ const requestSchema = z.object({
 }).strict();
 
 export const aiRouter = express.Router();
+// Per-account limits protect the paid model endpoint from accidental request bursts.
 const perMinuteLimit = rateLimit({
   windowMs: 60 * 1000,
   limit: 5,
@@ -54,6 +56,7 @@ aiRouter.post("/pc-analysis", verifyToken, perMinuteLimit, dailyLimit, async (re
   }
 
   try {
+    // Persist the latest profile and use MongoDB as the source of truth for selected products.
     const user = await ChoosTekUser.findByIdAndUpdate(
       req.user.id,
       {

@@ -1,3 +1,4 @@
+// Backend entry point: load local configuration, register middleware/routes, then start MongoDB and Express.
 import dotenv from "dotenv";
 import path from "path";
 import morgan from "morgan";
@@ -21,6 +22,7 @@ import { aiRouter } from "./ai/aiRouter.js";
 
 
 const __dirname = dirname(fileURLToPath(import.meta.url)); // get the current directory name (esm compatible)
+// Resolve backend env files from this module so startup does not depend on the caller's working directory.
 dotenv.config({
   path: [
     path.resolve(__dirname, "..", ".env.local"),
@@ -51,6 +53,7 @@ app.use(GlobalErrorHandler);
 // bootstrap and start the server
 const bootstrapServer = async () => {
   await connectToDatabase();
+  // Seed starter products only when the MongoDB catalogue is empty.
   await seedProducts();
 
   const port = Number(process.env.PORT || 5000);

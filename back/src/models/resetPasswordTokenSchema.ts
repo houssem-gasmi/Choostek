@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 
-/** LinkSchema is used to store the details of the links */
+// Store reset tokens so the password-reset flow can validate and consume emailed links.
 const ResetPasswordTokenSchema = new mongoose.Schema({
   token: {
     type: String,

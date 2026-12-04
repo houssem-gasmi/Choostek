@@ -80,6 +80,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const authRequestVersion = useRef(0);
   const userRef = useRef<CurrentUser | null>(null);
   useEffect(() => {
+    // Ignore stale session responses if a sign-in or sign-out happens during startup.
     const requestVersion = ++authRequestVersion.current;
     Promise.allSettled([getProducts(), getCurrentUser()]).then(([catalogResult, userResult]) => {
       const isCurrentSessionRequest = requestVersion === authRequestVersion.current;
@@ -141,6 +142,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (!currentUser) throw new Error('La session utilisateur n’a pas pu être établie.');
     if (requestVersion !== authRequestVersion.current) return currentUser;
     const storageKey = getUserCartKey(currentUser.email);
+    // Wait until the catalogue is available before rebuilding persisted cart lines.
     if (productsLoading || productsError) {
       setCart([]);
       setCartReady(false);

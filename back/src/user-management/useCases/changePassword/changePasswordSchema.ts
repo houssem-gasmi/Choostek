@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+// Validate all password fields and report mismatches against the confirmation input.
 export const changePasswordSchema = z
   .object({
     oldPassword: z.string().min(6, { message: "old password should be minimum of 6 characters" }),

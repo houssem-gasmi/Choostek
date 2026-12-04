@@ -4,6 +4,7 @@ import { ResponseResult } from "../../../types/types.js";
 import { changePasswordSchema } from "./changePasswordSchema.js";
 import { ChoosTekUser } from "../../../models/ChoosTekUser.js";
 
+// Change a signed-in user's password only after validating the form and old password.
 export const changePasswordController = async (req: Request, res: Response<ResponseResult<null>>) => {
   const validation = changePasswordSchema.safeParse(req.body);
 

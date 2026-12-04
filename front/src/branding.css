@@ -1,3 +1,4 @@
+/* Keep the ChoosTek wordmark dimensions consistent across navigation and auth screens. */
 .logo:has(img) {
   display: inline-flex;
   align-items: center;

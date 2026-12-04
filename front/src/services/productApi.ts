@@ -8,6 +8,7 @@ type ProductsResponse = {
   data?: Product[];
 };
 
+// Load the catalogue once for the shared app state; failures are surfaced to the caller.
 export async function getProducts(): Promise<Product[]> {
   const response = await fetch(`${API_URL}/products`);
   const result = await response.json() as ProductsResponse;

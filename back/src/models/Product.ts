@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 
+// Shared catalogue categories keep stored values and API validation consistent.
 export const productCategories = [
   "CPU",
   "GPU",
@@ -25,6 +26,7 @@ export type ProductRecord = {
   socket?: string;
 };
 
+// Product specifications are kept as catalog facts for display and AI analysis.
 const ProductSchema = new mongoose.Schema<ProductRecord>({
   productId: { type: String, required: true, unique: true, trim: true },
   name: { type: String, required: true, trim: true },

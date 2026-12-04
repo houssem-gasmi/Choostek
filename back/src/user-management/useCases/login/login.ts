@@ -4,7 +4,7 @@ import { Request, Response } from "express";
 import { ResponseResult, Role } from "../../../types/types.js"; // Make sure this import is correct
 import { ChoosTekUser } from "../../../models/ChoosTekUser.js";
 
-// Function to generate JWT token
+// Create the one-day session token from the authenticated user's stable identity and role.
 const generateToken = (userId: string, role: Role, email: string): string => {
   try {
     console.log("Generating JWT for user:", userId, role, email); // Debugging info
@@ -24,7 +24,7 @@ const generateToken = (userId: string, role: Role, email: string): string => {
   }
 };
 
-// Controller function for logging in a user
+// Validate credentials, check account state, then issue the HTTP-only session cookie.
 export const loginUserController = async (
   req: Request,
   res: Response<ResponseResult<any>> // Use 'any' if 'LoginResponseDto' is not defined or import it properly

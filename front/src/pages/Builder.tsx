@@ -39,6 +39,7 @@ type ProfileForm = {
 
 type AnalysisState = 'idle' | 'loading' | 'ready' | 'error';
 
+// Compose a category-based build, persist profile choices, and display the Gemini analysis.
 export function Builder() {
   const { build, products, productsLoading, productsError, user, authLoading, selectComponent, clearBuild, addToCart } = useApp();
   const [open, setOpen] = useState<Category | null>('CPU');
@@ -71,6 +72,7 @@ export function Builder() {
       return;
     }
 
+    // Restore saved profile values when the signed-in account becomes available.
     setProfile({
       usage: user.pcUsage ?? '',
       priorities: user.pcPriorities ?? '',
@@ -92,6 +94,7 @@ export function Builder() {
       return;
     }
 
+    // Cancel stale analyses when the profile or selected components change.
     const controller = new AbortController();
     const requestProfile: PcProfile = {
       usage: profile.usage.trim(),
@@ -132,6 +135,7 @@ export function Builder() {
     const nextPriorities = currentPriorities.includes(priority)
       ? currentPriorities.filter((item) => item !== priority)
       : priorityOptions.filter((item) => currentPriorities.includes(item) || item === priority);
+    // Store multiple choices in the existing string field to keep the API contract unchanged.
     updateProfile('priorities', nextPriorities.join(' | '));
   };
 

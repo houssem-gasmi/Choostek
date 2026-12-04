@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { ResponseResult } from "../../../types/types.js";
 import { ChoosTekUser, ChoosTekUserType } from "../../../models/ChoosTekUser.js";
 
+// Allow staff to enable or disable another account without changing its role or profile.
 export const handleAccountStatusController = async (
   req: Request,
   res: Response<ResponseResult<Omit<ChoosTekUserType, "password">>>

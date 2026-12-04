@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { ResponseResult } from "../../../types/types.js";
 import { ChoosTekUser, ChoosTekUserType } from "../../../models/ChoosTekUser.js";
 
+// Return the current account's safe profile fields after checking its status.
 export const getLoggedInUserController = async (
   req: Request,
   res: Response<ResponseResult<Omit<ChoosTekUserType, "password">>>

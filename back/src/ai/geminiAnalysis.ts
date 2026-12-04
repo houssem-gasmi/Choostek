@@ -8,6 +8,7 @@ export type PcProfileInput = {
   budget: number | null;
 };
 
+// Keep the response contract strict so model output cannot silently change frontend expectations.
 export const pcAnalysisSchema = z.object({
   summary: z.string().min(1).max(2000),
   strengths: z.array(z.string().min(1).max(500)).max(8),
@@ -64,6 +65,7 @@ export class GeminiAnalysisError extends Error {
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const CACHE_MAX_ENTRIES = 500;
+// Successful analyses are cached; concurrent identical requests share one provider call.
 const analysisCache = new Map<string, { expiresAt: number; value: PcAnalysis }>();
 const inFlightAnalyses = new Map<string, Promise<PcAnalysis>>();
 
@@ -102,6 +104,7 @@ async function requestGeminiAnalysis(
   components: ProductRecord[],
   apiKey: string,
 ): Promise<PcAnalysis> {
+  // Send only product facts needed for analysis, not database documents or user credentials.
   const input = {
     userProfile: profile,
     selectedComponents: components.map((component) => ({
@@ -116,6 +119,7 @@ async function requestGeminiAnalysis(
     })),
   };
   const controller = new AbortController();
+  // Bound provider latency so requests cannot remain open indefinitely.
   const timeout = setTimeout(() => controller.abort(), 30_000);
   try {
     const response = await fetch(GEMINI_API_URL, {
@@ -204,6 +208,7 @@ export async function analyzePcConfiguration(
   const inFlight = inFlightAnalyses.get(cacheKey);
   if (inFlight) return inFlight;
 
+  // Keep the in-flight entry until completion so duplicate callers receive the same result.
   const request = requestGeminiAnalysis(profile, components, apiKey)
     .then((value) => {
       if (analysisCache.size >= CACHE_MAX_ENTRIES) {

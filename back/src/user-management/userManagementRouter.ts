@@ -14,6 +14,7 @@ import { getLoggedInUserController } from "./useCases/getLoggedInUser/getLoggedI
 
 export const userManagementRouter = express.Router();
 
+// Public routes for account creation, sign-in, and session cleanup.
 userManagementRouter.post("/register", registerChoosTekUserController);
 userManagementRouter.post("/login", loginUserController);
 userManagementRouter.post("/logout", (_req, res) => {
@@ -34,7 +35,7 @@ userManagementRouter.get("/reset-password", verifyForgetPasswordLinkController);
 userManagementRouter.post("/reset-password", handleForgetPasswordController);
 
 
-
+// Account status changes require both a valid session and an allowed staff role.
 userManagementRouter.put(
   "/handle-Account-Status",
   verifyToken,

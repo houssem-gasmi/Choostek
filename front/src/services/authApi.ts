@@ -19,6 +19,7 @@ type AuthResponse = {
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
+// Send credential requests with cookies enabled so the backend can set the HTTP-only session.
 async function request(path: string, payload: AuthPayload | RegistrationPayload): Promise<AuthResponse> {
   const response = await fetch(`${API_URL}${path}`, {
     method: 'POST',

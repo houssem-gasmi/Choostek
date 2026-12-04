@@ -15,6 +15,7 @@ export type PcAnalysis = {
   recommendations: string[];
 };
 
+// Forward selected product IDs and the profile; the backend resolves trusted product data.
 export async function analyzePcConfiguration(
   componentIds: string[],
   profile: PcProfile,

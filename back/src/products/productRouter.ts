@@ -5,17 +5,20 @@ import { ResponseResult } from "../types/types.js";
 
 type ProductDto = Omit<ProductRecord, "productId"> & { id: string };
 
+// Keep the API's public `id` stable while MongoDB stores it as `productId`.
 function toProductDto(product: ProductRecord): ProductDto {
   const { productId, name, brand, category, price, stock, specs, image, wattage, socket } = product;
   return { id: productId, name, brand, category, price, stock, specs, image, wattage, socket };
 }
 
+// Search text is treated literally so characters such as `*` cannot alter the MongoDB regex.
 function escapeRegex(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 export const productRouter = express.Router();
 
+// List products with optional category and literal text filters.
 productRouter.get("/", async (req: Request, res: Response) => {
   try {
     const category = req.query.category;
@@ -61,6 +64,7 @@ productRouter.get("/", async (req: Request, res: Response) => {
   }
 });
 
+// Look up a single product using its stable public identifier.
 productRouter.get("/:productId", async (req: Request, res: Response<ResponseResult<ProductDto>>) => {
   try {
     const product = await ProductModel.findOne({ productId: req.params.productId }).lean();

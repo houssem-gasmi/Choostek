@@ -1,7 +1,7 @@
 import { NextFunction, Request, Response } from "express";
 import multer, { FileFilterCallback } from "multer";
 
-// Define the storage destination and filename for the uploaded images
+// Store uploaded images locally with unique names and reject non-image or oversized files.
 const storage = multer.diskStorage({
   destination: function (req, file, cb) {
     cb(null, "uploads/");

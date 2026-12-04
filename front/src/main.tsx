@@ -6,6 +6,7 @@ import { AppProvider } from './store/AppContext';
 import './styles.css';
 import './branding.css';
 
+// Mount the routed application inside its shared state provider and browser router.
 createRoot(document.getElementById('root')!).render(
   <StrictMode><BrowserRouter><AppProvider><App /></AppProvider></BrowserRouter></StrictMode>,
 );

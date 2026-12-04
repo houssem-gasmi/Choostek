@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 
-/** LinkSchema is used to store the details of the links */
+// Persist one-time account-link tokens with their destination email and timestamps.
 const RegisterTokenSchema = new mongoose.Schema(
   {
     token: {

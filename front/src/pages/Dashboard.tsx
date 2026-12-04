@@ -2,6 +2,7 @@ import { Link, Navigate, useLocation } from 'react-router-dom';
 import { ArrowRight, Box, Clock3, Heart } from 'lucide-react';
 import { useApp } from '../store/AppContext';
 
+// Show the signed-in user's account overview and link back to the PC Builder.
 export function Dashboard() {
   const { user, authLoading } = useApp();
   const location = useLocation();

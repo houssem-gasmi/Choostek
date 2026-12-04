@@ -2,7 +2,7 @@
 
 import { ChoosTekUserType } from "../models/ChoosTekUser.js";
 
-// Existing types
+// Shared backend contracts for authorization and consistent API responses.
 export type Role = "SuperAdmin" | "DigitalTeam" | "Customer";
 
 export type JwtAuthPayload = {
@@ -24,9 +24,7 @@ type ErrorResponse = {
   success: false;
 };
 
-/** this generic type is used to define the response of an api call
- * it takes a generic type T which is the type of the data returned by the api
- */
+/** Wrap successful and failed API responses while preserving the success-data type. */
 export type ResponseResult<T> = SuccessResponse<T> | ErrorResponse;
 
 // New type for response with token

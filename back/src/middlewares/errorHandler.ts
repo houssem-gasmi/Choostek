@@ -2,7 +2,7 @@ import { ResponseResult } from "../types/types.js";
 import { logger } from "../config/loggerSetup.js";
 import { NextFunction, Request, Response } from "express";
 
-// Global error handler
+// Log unhandled server errors and return a generic response instead of internal details.
 export const GlobalErrorHandler = (err: any, req: Request, res: Response<ResponseResult<null>>, next: NextFunction) => {
   logger.fatal("An error occurred because of an unhandled exception: ", err);
   res.status(500).json({

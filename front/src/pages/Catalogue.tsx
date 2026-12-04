@@ -5,6 +5,7 @@ import { ProductCard } from '../components/ProductCard';
 import { SectionTitle } from '../components/SectionTitle';
 import { useApp } from '../store/AppContext';
 
+// Filter and sort the shared product list locally as the customer changes controls.
 export function Catalogue() {
   const { products, productsLoading, productsError } = useApp();
   const [query, setQuery] = useState('');
