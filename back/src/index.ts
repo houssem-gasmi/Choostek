@@ -1,5 +1,4 @@
 import dotenv from "dotenv";
-dotenv.config({ path: [".env.local", ".env"] });
 import path from "path";
 import morgan from "morgan";
 import helmet from "helmet";
@@ -23,6 +22,12 @@ import { aiRouter } from "./ai/aiRouter.js";
 
 
 const __dirname = dirname(fileURLToPath(import.meta.url)); // get the current directory name (esm compatible)
+dotenv.config({
+  path: [
+    path.resolve(__dirname, "..", ".env.local"),
+    path.resolve(__dirname, "..", ".env"),
+  ],
+});
 
 const app = express();
 

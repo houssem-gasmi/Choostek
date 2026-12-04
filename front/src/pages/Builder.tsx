@@ -1,11 +1,35 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, CheckCircle2, ChevronDown, Cpu, RotateCcw, ShoppingCart, Sparkles } from 'lucide-react';
+import { AlertTriangle, BriefcaseBusiness, Check, CheckCircle2, ChevronDown, Cpu, RotateCcw, ShoppingCart, SlidersHorizontal, Sparkles, Wallet } from 'lucide-react';
 import { Category } from '../types';
 import { useApp } from '../store/AppContext';
 import { analyzePcConfiguration, PcAnalysis, PcProfile } from '../services/aiApi';
 
 const slots: Category[] = ['CPU', 'Carte mère', 'GPU', 'RAM', 'Stockage', 'Alimentation', 'Boîtier'];
+const usageOptions = [
+  'Gaming',
+  'Développement',
+  'Bureautique',
+  'Montage vidéo',
+  'Design graphique',
+  'Modélisation 3D',
+  'Intelligence artificielle',
+  'Streaming',
+  'Usage polyvalent',
+];
+const priorityOptions = [
+  'Meilleures performances',
+  'Meilleur rapport qualité/prix',
+  'Budget économique',
+  'Évolutivité',
+  'Faible consommation énergétique',
+  'Silencieux',
+];
+
+function getSelectedPriorities(value: string) {
+  const savedPriorities = value.split(' | ');
+  return priorityOptions.filter((priority) => savedPriorities.includes(priority));
+}
 
 type ProfileForm = {
   usage: string;
@@ -30,6 +54,12 @@ export function Builder() {
   const total = selectedProducts.reduce((sum, product) => sum + product.price, 0);
   const knownWattage = selectedProducts.reduce((sum, product) => sum + (product.wattage ?? 0), 0);
   const componentIds = useMemo(() => selectedProducts.map((product) => product.id), [build]);
+  const selectedPriorities = useMemo(() => getSelectedPriorities(profile.priorities), [profile.priorities]);
+  const budgetNumber = profile.budget === '' ? null : Number(profile.budget);
+  const budgetIsInvalid = budgetNumber !== null
+    && (!Number.isFinite(budgetNumber) || !Number.isInteger(budgetNumber) || budgetNumber < 0 || budgetNumber > 1_000_000_000);
+  const hasLegacyUsage = Boolean(profile.usage.trim() && !usageOptions.includes(profile.usage));
+  const hasLegacyPriorities = Boolean(profile.priorities.trim() && selectedPriorities.length === 0);
   const hasProfile = Boolean(profile.usage.trim() || profile.priorities.trim() || profile.budget);
 
   useEffect(() => {
@@ -50,6 +80,12 @@ export function Builder() {
   }, [authLoading, user?.email, user?.pcUsage, user?.pcPriorities, user?.pcBudget]);
 
   useEffect(() => {
+    if (budgetIsInvalid) {
+      setAnalysis(null);
+      setAnalysisState('idle');
+      return;
+    }
+
     if (authLoading || !user || !profileReady || productsLoading || productsError || (!componentIds.length && !hasProfile)) {
       setAnalysis(null);
       setAnalysisState('idle');
@@ -60,7 +96,7 @@ export function Builder() {
     const requestProfile: PcProfile = {
       usage: profile.usage.trim(),
       priorities: profile.priorities.trim(),
-      budget: profile.budget === '' ? null : Number(profile.budget),
+      budget: budgetNumber,
     };
 
     setAnalysis(null);
@@ -85,10 +121,18 @@ export function Builder() {
       clearTimeout(debounce);
       controller.abort();
     };
-  }, [authLoading, user?.email, profileReady, profile.usage, profile.priorities, profile.budget, productsLoading, productsError, componentIds, hasProfile]);
+  }, [authLoading, user?.email, profileReady, profile.usage, profile.priorities, profile.budget, productsLoading, productsError, componentIds, hasProfile, budgetIsInvalid]);
 
   const updateProfile = (field: keyof ProfileForm, value: string) => {
     setProfile((current) => ({ ...current, [field]: value }));
+  };
+
+  const togglePriority = (priority: string) => {
+    const currentPriorities = getSelectedPriorities(profile.priorities);
+    const nextPriorities = currentPriorities.includes(priority)
+      ? currentPriorities.filter((item) => item !== priority)
+      : priorityOptions.filter((item) => currentPriorities.includes(item) || item === priority);
+    updateProfile('priorities', nextPriorities.join(' | '));
   };
 
   const addBuild = () => {
@@ -141,9 +185,65 @@ export function Builder() {
         <section className="ai-advisor auto">
           <div className="ai-header"><div className="ai-icon"><Sparkles size={16} /></div><div><b>Votre profil PC</b><small>Ces détails sont enregistrés avec votre compte.</small></div></div>
           {authLoading ? <p>Vérification de la session...</p> : user ? <div className="pc-profile-form">
-            <label>Utilisations prévues<textarea maxLength={2000} value={profile.usage} onChange={(event) => updateProfile('usage', event.target.value)} placeholder="Décrivez librement ce que vous voulez faire avec ce PC." /></label>
-            <label>Vos priorités<textarea maxLength={2000} value={profile.priorities} onChange={(event) => updateProfile('priorities', event.target.value)} placeholder="Décrivez ce qui compte le plus pour vous." /></label>
-            <label>Budget maximal (DT)<input type="number" min="0" max="1000000000" step="1" value={profile.budget} onChange={(event) => updateProfile('budget', event.target.value)} placeholder="Optionnel" /></label>
+            <label className="pc-profile-field" htmlFor="pc-usage">
+              <span className="pc-profile-label"><BriefcaseBusiness size={16} aria-hidden="true" /> Utilisation prévue</span>
+              <span className="pc-profile-select-wrap">
+                <select
+                  id="pc-usage"
+                  className="pc-profile-select"
+                  value={usageOptions.includes(profile.usage) ? profile.usage : ''}
+                  onChange={(event) => updateProfile('usage', event.target.value)}
+                >
+                  <option value="">Choisir une utilisation</option>
+                  {usageOptions.map((usage) => <option key={usage} value={usage}>{usage}</option>)}
+                </select>
+                <ChevronDown className="pc-profile-select-icon" size={16} aria-hidden="true" />
+              </span>
+              {hasLegacyUsage && <small className="pc-profile-legacy">Votre ancienne préférence reste utilisée jusqu’à ce que vous choisissiez une option.</small>}
+            </label>
+
+            <fieldset className="pc-profile-priorities">
+              <legend className="pc-profile-label"><SlidersHorizontal size={16} aria-hidden="true" /> Vos priorités</legend>
+              <div className="pc-priority-grid">
+                {priorityOptions.map((priority) => {
+                  const selected = selectedPriorities.includes(priority);
+                  return <label className={selected ? 'pc-priority-option selected' : 'pc-priority-option'} key={priority}>
+                    <input
+                      type="checkbox"
+                      checked={selected}
+                      onChange={() => togglePriority(priority)}
+                    />
+                    <span className="pc-priority-check" aria-hidden="true">{selected && <Check size={12} />}</span>
+                    <span className="pc-priority-text">{priority}</span>
+                  </label>;
+                })}
+              </div>
+              <small className="pc-profile-helper">Choisissez une ou plusieurs priorités.</small>
+              {hasLegacyPriorities && <small className="pc-profile-legacy">Votre ancienne préférence reste utilisée jusqu’à votre première sélection.</small>}
+            </fieldset>
+
+            <label className="pc-profile-field" htmlFor="pc-budget">
+              <span className="pc-profile-label"><Wallet size={16} aria-hidden="true" /> Budget maximal</span>
+              <span className="pc-profile-budget-wrap">
+                <input
+                  id="pc-budget"
+                  type="number"
+                  min="0"
+                  max="1000000000"
+                  step="1"
+                  inputMode="numeric"
+                  value={profile.budget}
+                  onChange={(event) => updateProfile('budget', event.target.value)}
+                  placeholder="Optionnel"
+                  aria-invalid={budgetIsInvalid}
+                  aria-describedby={budgetIsInvalid ? 'pc-budget-error' : 'pc-budget-help'}
+                />
+                <span className="pc-profile-currency">DT</span>
+              </span>
+              {budgetIsInvalid
+                ? <small id="pc-budget-error" className="pc-profile-error">Saisissez un montant entier entre 0 et 1 000 000 000 DT.</small>
+                : <small id="pc-budget-help" className="pc-profile-helper">Laissez vide si vous n’avez pas de limite.</small>}
+            </label>
           </div> : <p><Link to="/connexion" state={{ returnTo: '/pc-builder' }}>Connectez-vous</Link> pour enregistrer vos besoins et obtenir une analyse Qwen personnalisée.</p>}
         </section>
 

@@ -35,16 +35,16 @@ Make sure you have the following installed:
     cd choostek
     ```
 
-3. **Install dependencies:**
+3. **Install backend dependencies:**
 
     ```bash
+    cd back
     npm install
     ```
 
-
   4. **Open the `.env` file:**
 
-    Open the `.env` file in the root directory of the project (if it doesn't exist, create one) and add the following variables:
+    Copy `.env.example` to `.env` in the `back` directory if needed, then configure:
 
     ```plaintext
     MONGO_URI=<Your MongoDB URI>
@@ -53,7 +53,8 @@ Make sure you have the following installed:
     MAIL_USER=<Your Email Address>
     MAIL_PASSWORD=<Your Email Password>
     SMTP_HOST=smtp.gmail.com
-    CORS_ORIGIN=http://localhost:3000
+    CORS_ORIGIN=http://localhost:5173
+    HF_TOKEN=<Hugging Face token with Inference Providers permission>
     ```
 
     - Replace `<Your MongoDB URI>` with your MongoDB connection string.
@@ -79,21 +80,23 @@ Make sure you have the following installed:
     `specs`, and `image`; `wattage` and `socket` are optional. Categories are `CPU`,
     `GPU`, `Carte mère`, `RAM`, `Stockage`, `Alimentation`, and `Boîtier`.
 
-    ### Qwen PC analysis
+    ### Qwen PC analysis via Hugging Face
 
-    Set `QWEN_API_KEY`, `QWEN_BASE_URL`, and `QWEN_MODEL` in the ignored backend
-    `.env.local` file. The default Singapore model is `qwen4-max`; use a Singapore
-    Model Studio key and the compatible-mode endpoint for your account.
-    `POST /api/ai/pc-analysis` is authenticated, stores the current user's free-form
-    PC usage, priorities, and budget in MongoDB, resolves component IDs from the
-    MongoDB catalogue, and sends the actual profile and product data to Qwen. The
-    browser never receives provider credentials.
+    Set `HF_TOKEN` in the ignored `back/.env` file. Use an active Hugging Face user
+    access token (normally prefixed `hf_`) with **Make calls to Inference Providers**
+    permission. The backend resolves these env files relative to its own directory,
+    regardless of the launch working directory. Never put the token in a frontend
+    environment variable or send it to the browser. The backend calls the
+    official `https://router.huggingface.co/v1/chat/completions` endpoint using
+    `Qwen/Qwen2.5-72B-Instruct:deepinfra`.
 
-    Model Studio switches to pay-as-you-go when a free quota is exhausted unless
-    **Free Quota Only** is enabled for the selected model in the Singapore console.
-    Enable that provider-side safeguard first, then set
-    `QWEN_FREE_QUOTA_ONLY_CONFIRMED=true` in `.env.local` to allow uncached requests.
-    The backend rejects requests unless this explicit confirmation is set. The API
-    also applies per-account limits, a five-minute result cache, in-flight request
-    deduplication, and a 1,200-token output cap. The PC Builder automatically
-    refreshes analysis after profile or component changes.
+    `POST /api/ai/pc-analysis` is authenticated, saves the user's usage, priorities,
+    and budget, resolves selected components and in-stock alternatives from MongoDB,
+    and sends that product data to Qwen. The provider token stays exclusively in the
+    backend. Model output is validated against the existing Zod response schema;
+    verified socket or power-capacity conflicts are distinguished from AI-generated
+    concerns that still need checking.
+
+    The API retains per-account rate limits, a five-minute result cache, in-flight
+    request deduplication, a 30-second timeout, and a 1,200-token output cap. The PC
+    Builder automatically refreshes analysis after profile or component changes.

@@ -17,13 +17,45 @@ export const pcAnalysisSchema = z.object({
 
 export type PcAnalysis = z.infer<typeof pcAnalysisSchema>;
 
-type QwenResponse = {
+type HuggingFaceResponse = {
   choices?: Array<{
     message?: {
       content?: string | Array<{ type?: string; text?: string }>;
     };
   }>;
 };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function getSafeProviderErrorMessage(body: string, token: string): string {
+  let detail = body.trim();
+  try {
+    const parsed: unknown = JSON.parse(body);
+    if (isRecord(parsed)) {
+      if (typeof parsed.error === "string") {
+        detail = parsed.error;
+      } else if (isRecord(parsed.error) && typeof parsed.error.message === "string") {
+        detail = parsed.error.message;
+      } else if (typeof parsed.message === "string") {
+        detail = parsed.message;
+      }
+    }
+  } catch {
+    // Keep the plain-text provider error for diagnostics.
+  }
+
+  return detail
+    .replace(/\s+/g, " ")
+    .split(token).join("[redacted]")
+    .replace(/Bearer\s+\S+/gi, "Bearer [redacted]")
+    .replace(/\bhf_[A-Za-z0-9_-]+\b/g, "[redacted]")
+    .slice(0, 300);
+}
+
+const HUGGING_FACE_CHAT_COMPLETIONS_URL = "https://router.huggingface.co/v1/chat/completions";
+const HUGGING_FACE_MODEL = "Qwen/Qwen2.5-72B-Instruct";
 
 export class QwenAnalysisError extends Error {
   constructor(message: string, readonly statusCode: number) {
@@ -37,47 +69,16 @@ const CACHE_MAX_ENTRIES = 500;
 const analysisCache = new Map<string, { expiresAt: number; value: PcAnalysis }>();
 const inFlightAnalyses = new Map<string, Promise<PcAnalysis>>();
 
-function getQwenConfiguration() {
-  const apiKey = process.env.QWEN_API_KEY?.trim();
-  const baseUrlValue = process.env.QWEN_BASE_URL?.trim();
-  const model = process.env.QWEN_MODEL?.trim() || "qwen4-max";
-
-  if (!apiKey) throw new QwenAnalysisError("Qwen API key is not configured on the backend.", 503);
-  if (process.env.QWEN_FREE_QUOTA_ONLY_CONFIRMED !== "true") {
-    throw new QwenAnalysisError("Qwen analysis is disabled until Free Quota Only is enabled in the Singapore Model Studio console.", 503);
+function getHuggingFaceToken() {
+  const token = process.env.HF_TOKEN?.trim();
+  if (!token) throw new QwenAnalysisError("HF_TOKEN is not configured on the backend.", 503);
+  if (!/^hf_[A-Za-z0-9]{20,}$/.test(token)) {
+    throw new QwenAnalysisError("HF_TOKEN has an invalid or truncated format; expected a Hugging Face token beginning with hf_.", 503);
   }
-  if (!baseUrlValue) throw new QwenAnalysisError("Qwen Singapore API base URL is not configured.", 503);
-
-  let baseUrl: URL;
-  try {
-    baseUrl = new URL(baseUrlValue);
-  } catch {
-    throw new QwenAnalysisError("Qwen API base URL is invalid.", 503);
-  }
-
-  const allowedSingaporeEndpoint =
-    baseUrl.hostname === "ap-southeast-1.maas.qwencloudapi.com"
-    || baseUrl.hostname.endsWith(".ap-southeast-1.maas.aliyuncs.com");
-  if (
-    baseUrl.protocol !== "https:"
-    || !allowedSingaporeEndpoint
-    || baseUrl.username
-    || baseUrl.password
-    || baseUrl.search
-    || baseUrl.hash
-  ) {
-    throw new QwenAnalysisError("Qwen API must use an approved Singapore Model Studio HTTPS endpoint.", 503);
-  }
-
-  const normalizedPath = baseUrl.pathname.replace(/\/+$/, "");
-  if (normalizedPath !== "/compatible-mode/v1") {
-    throw new QwenAnalysisError("Qwen API base URL must end with /compatible-mode/v1.", 503);
-  }
-
-  return { apiKey, baseUrl: `${baseUrl.origin}${normalizedPath}`, model };
+  return token;
 }
 
-function parseAnalysis(response: QwenResponse): PcAnalysis {
+function parseAnalysis(response: HuggingFaceResponse): PcAnalysis {
   const messageContent = response.choices?.[0]?.message?.content;
   const text = typeof messageContent === "string"
     ? messageContent.trim()
@@ -96,15 +97,40 @@ function parseAnalysis(response: QwenResponse): PcAnalysis {
   return validated.data;
 }
 
+function getVerifiedCompatibilityConcerns(components: ProductRecord[]): string[] {
+  const cpu = components.find((component) => component.category === "CPU");
+  const motherboard = components.find((component) => component.category === "Carte mère");
+  const gpu = components.find((component) => component.category === "GPU");
+  const powerSupply = components.find((component) => component.category === "Alimentation");
+  const concerns: string[] = [];
+
+  if (cpu?.socket && motherboard?.socket && cpu.socket.trim().toUpperCase() !== motherboard.socket.trim().toUpperCase()) {
+    concerns.push(`Incompatibilité vérifiée — le processeur utilise le socket ${cpu.socket}, tandis que la carte mère utilise le socket ${motherboard.socket}.`);
+  }
+
+  if (
+    cpu?.wattage !== undefined
+    && gpu?.wattage !== undefined
+    && powerSupply?.wattage !== undefined
+    && cpu.wattage + gpu.wattage > powerSupply.wattage
+  ) {
+    concerns.push(`Alerte vérifiée — la puissance indiquée du processeur et de la carte graphique (${cpu.wattage + gpu.wattage} W) dépasse la puissance nominale indiquée de l’alimentation (${powerSupply.wattage} W), avant même les autres composants.`);
+  }
+
+  return concerns;
+}
+
 async function requestQwenAnalysis(
   profile: PcProfileInput,
   components: ProductRecord[],
-  model: string,
-  apiKey: string,
-  baseUrl: string,
+  alternatives: ProductRecord[],
+  token: string,
 ): Promise<PcAnalysis> {
+  const totalPrice = components.reduce((total, component) => total + component.price, 0);
+  const verifiedCompatibilityConcerns = getVerifiedCompatibilityConcerns(components);
   const input = {
     userProfile: profile,
+    selectedComponentsTotal: totalPrice,
     selectedComponents: components.map((component) => ({
       name: component.name,
       brand: component.brand,
@@ -115,19 +141,29 @@ async function requestQwenAnalysis(
       wattage: component.wattage ?? null,
       socket: component.socket ?? null,
     })),
+    availableAlternatives: alternatives.map((component) => ({
+      name: component.name,
+      brand: component.brand,
+      category: component.category,
+      price: component.price,
+      availableStock: component.stock,
+      specifications: component.specs,
+      wattage: component.wattage ?? null,
+      socket: component.socket ?? null,
+    })),
+    verifiedCompatibilityConcerns,
   };
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 30_000);
-  let response: globalThis.Response;
   try {
-    response = await fetch(`${baseUrl}/chat/completions`, {
+    const response = await fetch(HUGGING_FACE_CHAT_COMPLETIONS_URL, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
+        Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify({
-        model,
+        model: HUGGING_FACE_MODEL,
         stream: false,
         temperature: 0.3,
         max_tokens: 1200,
@@ -136,12 +172,14 @@ async function requestQwenAnalysis(
           {
             role: "system",
             content: [
-              "You are an independent PC hardware analyst. Analyze this specific user's free-form needs, priorities, budget, and actual selected components.",
-              "Reason dynamically about any use case; do not limit the user to predefined categories.",
-              "Identify specific strengths, real weaknesses or compatibility concerns, and actionable recommendations supported by the supplied component data.",
-              "Do not invent specifications, availability, benchmarks, prices, or facts absent from the input.",
-              "If the profile or build is incomplete, explain the uncertainty and what cannot yet be assessed.",
-              "Return only a JSON object with string summary and arrays strengths, concerns, and recommendations. Make the recommendations specific to this profile and configuration.",
+              "Tu es un conseiller indépendant en matériel PC. Réponds en français et analyse les besoins libres, priorités et budget de l'utilisateur ainsi que les composants réellement sélectionnés.",
+              "Évalue explicitement le processeur et la carte mère, la RAM, le stockage, la carte graphique, l'alimentation, le boîtier et l'usage prévu à partir des informations présentes.",
+              "Le résumé doit évaluer le coût total fourni par les données et le budget lorsqu'il est défini. Les recommandations doivent inclure des alternatives pertinentes en utilisant uniquement les produits présents dans availableAlternatives, avec leur catégorie et prix.",
+              "N'invente jamais de produit, spécification, disponibilité, compatibilité, prix ou benchmark. Ne présente pas une compatibilité comme confirmée sans données techniques explicites.",
+              "Les seuls problèmes vérifiés sont ceux listés dans verifiedCompatibilityConcerns. Reprends-les fidèlement dans concerns; toute autre réserve doit commencer par « À vérifier — » et être présentée comme une incertitude, pas comme une incompatibilité confirmée.",
+              "Si des caractéristiques (notamment socket, puissance, RAM ou dimensions du boîtier) manquent, indique clairement ce qui ne peut pas être vérifié. Distingue les faits vérifiés des recommandations générées.",
+              "Fournis les points forts, les problèmes potentiels et des améliorations concrètes adaptées au profil. Si aucun produit alternatif adéquat n'est fourni, ne fabrique pas de nom de produit.",
+              "Retourne uniquement un objet JSON avec summary (chaîne) et strengths, concerns, recommendations (tableaux de chaînes), sans propriétés supplémentaires.",
             ].join(" "),
           },
           { role: "user", content: JSON.stringify(input) },
@@ -149,40 +187,60 @@ async function requestQwenAnalysis(
       }),
       signal: controller.signal,
     });
-  } catch (error) {
-    if (error instanceof Error && error.name === "AbortError") {
-      throw new QwenAnalysisError("Qwen analysis timed out. Please try again.", 504);
+
+    if (!response.ok) {
+      let errorBody: string;
+      try {
+        errorBody = await response.text();
+      } catch {
+        throw new QwenAnalysisError(`Hugging Face returned HTTP ${response.status}, but its error details could not be read.`, 502);
+      }
+      const providerMessage = getSafeProviderErrorMessage(errorBody, token);
+      if (response.status === 401) throw new QwenAnalysisError("Hugging Face rejected HF_TOKEN. The token is invalid, expired, or revoked.", 503);
+      if (response.status === 403) throw new QwenAnalysisError("Hugging Face authenticated HF_TOKEN but denied permission for Inference Providers or access to the Qwen model.", 503);
+      if (response.status === 404) throw new QwenAnalysisError("The selected Qwen model or inference provider is not available.", 503);
+      if (response.status === 429) throw new QwenAnalysisError("Hugging Face rate or usage limit was reached. Please try again later.", 429);
+      if (response.status === 402) throw new QwenAnalysisError("Les crédits Hugging Face Inference Providers sont épuisés ou indisponibles pour ce compte. Ajoutez des crédits prépayés ou souscrivez à PRO.", 402);
+      if (response.status >= 500) throw new QwenAnalysisError("Hugging Face Inference Providers is temporarily unavailable. Please try again later.", 503);
+      throw new QwenAnalysisError(
+        `Hugging Face rejected the analysis request (HTTP ${response.status})${providerMessage ? `: ${providerMessage}` : "."}`,
+        502,
+      );
     }
-    throw new QwenAnalysisError("Could not reach Qwen in Singapore. Please try again.", 502);
+
+    let result: HuggingFaceResponse;
+    try {
+      result = await response.json() as HuggingFaceResponse;
+    } catch {
+      throw new QwenAnalysisError("Hugging Face returned an unreadable response.", 502);
+    }
+    const analysis = parseAnalysis(result);
+    const generatedConcerns = analysis.concerns
+      .filter((concern) => !verifiedCompatibilityConcerns.includes(concern))
+      .map((concern) => concern.startsWith("À vérifier —") ? concern : `À vérifier — ${concern}`);
+    return {
+      ...analysis,
+      concerns: [...verifiedCompatibilityConcerns, ...generatedConcerns].slice(0, 8),
+    };
+  } catch (error) {
+    if (error instanceof QwenAnalysisError) throw error;
+    if (error instanceof Error && error.name === "AbortError") {
+      throw new QwenAnalysisError("Hugging Face analysis timed out. Please try again.", 504);
+    }
+    throw new QwenAnalysisError("Could not reach Hugging Face Inference Providers. Please try again.", 502);
   } finally {
     clearTimeout(timeout);
   }
-
-  if (!response.ok) {
-    if (response.status === 401) throw new QwenAnalysisError("Qwen rejected the backend API credentials. Check that the key belongs to the Singapore region.", 503);
-    if (response.status === 403) throw new QwenAnalysisError("Qwen denied this request. Check model access and confirm Free Quota Only is enabled in Model Studio.", 503);
-    if (response.status === 404) throw new QwenAnalysisError("Qwen model or Singapore endpoint was not found. Check QWEN_MODEL and QWEN_BASE_URL.", 503);
-    if (response.status === 429) throw new QwenAnalysisError("Qwen rate or free-quota limit was reached. Please try again later.", 429);
-    if (response.status >= 500) throw new QwenAnalysisError("Qwen is temporarily unavailable. Please try again later.", 503);
-    throw new QwenAnalysisError("Qwen rejected the analysis request.", 502);
-  }
-
-  let result: QwenResponse;
-  try {
-    result = await response.json() as QwenResponse;
-  } catch {
-    throw new QwenAnalysisError("Qwen returned an unreadable response.", 502);
-  }
-  return parseAnalysis(result);
 }
 
 export async function analyzePcConfiguration(
   profile: PcProfileInput,
   components: ProductRecord[],
+  alternatives: ProductRecord[] = [],
 ): Promise<PcAnalysis> {
-  const { apiKey, baseUrl, model } = getQwenConfiguration();
+  const token = getHuggingFaceToken();
   const cacheKey = createHash("sha256")
-    .update(JSON.stringify({ model, baseUrl, profile, components }))
+    .update(JSON.stringify({ model: HUGGING_FACE_MODEL, profile, components, alternatives }))
     .digest("hex");
   const cached = analysisCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) return cached.value;
@@ -191,7 +249,7 @@ export async function analyzePcConfiguration(
   const inFlight = inFlightAnalyses.get(cacheKey);
   if (inFlight) return inFlight;
 
-  const request = requestQwenAnalysis(profile, components, model, apiKey, baseUrl)
+  const request = requestQwenAnalysis(profile, components, alternatives, token)
     .then((value) => {
       if (analysisCache.size >= CACHE_MAX_ENTRIES) {
         const oldestKey = analysisCache.keys().next().value;
