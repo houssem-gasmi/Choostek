@@ -85,15 +85,14 @@ Make sure you have the following installed:
     Set `GEMINI_API_KEY` in the ignored `back/.env` file. Keep this key in the
     backend only; never put it in a frontend environment variable or send it to the
     browser. The backend uses native `fetch` with the official Gemini
-    `generateContent` API and the stable `gemini-3.5-flash-lite` model. Environment files are
-    resolved relative to the backend directory, regardless of the launch directory.
+    `generateContent` API and the stable `gemini-3.5-flash-lite` model. Environment
+    files are resolved relative to the backend directory, regardless of the launch
+    directory.
 
     `POST /api/ai/pc-analysis` is authenticated, saves the user's usage, priorities,
-    and budget, resolves selected components and in-stock alternatives from MongoDB,
-    and sends that product data to Gemini. The API key stays exclusively in the
-    backend. Model output is validated against the existing Zod response schema;
-    verified socket or power-capacity conflicts are distinguished from AI-generated
-    concerns that still need checking.
+    and budget, resolves selected components from MongoDB, and sends the profile and
+    component data to Gemini. Gemini generates the analysis; its output is validated
+    against the existing Zod response schema before it is returned to the frontend.
 
     The API retains per-account rate limits, a five-minute result cache, in-flight
     request deduplication, a 30-second timeout, and a 1,200-token output cap. The PC

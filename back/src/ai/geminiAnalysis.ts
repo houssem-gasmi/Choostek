@@ -13,7 +13,7 @@ export const pcAnalysisSchema = z.object({
   strengths: z.array(z.string().min(1).max(500)).max(8),
   concerns: z.array(z.string().min(1).max(500)).max(8),
   recommendations: z.array(z.string().min(1).max(800)).max(8),
-});
+}).strict();
 
 export type PcAnalysis = z.infer<typeof pcAnalysisSchema>;
 
@@ -97,40 +97,13 @@ function parseAnalysis(response: GeminiResponse): PcAnalysis {
   return validated.data;
 }
 
-function getVerifiedCompatibilityConcerns(components: ProductRecord[]): string[] {
-  const cpu = components.find((component) => component.category === "CPU");
-  const motherboard = components.find((component) => component.category === "Carte mère");
-  const gpu = components.find((component) => component.category === "GPU");
-  const powerSupply = components.find((component) => component.category === "Alimentation");
-  const concerns: string[] = [];
-
-  if (cpu?.socket && motherboard?.socket && cpu.socket.trim().toUpperCase() !== motherboard.socket.trim().toUpperCase()) {
-    concerns.push(`Incompatibilité vérifiée — le processeur utilise le socket ${cpu.socket}, tandis que la carte mère utilise le socket ${motherboard.socket}.`);
-  }
-
-  if (
-    cpu?.wattage !== undefined
-    && gpu?.wattage !== undefined
-    && powerSupply?.wattage !== undefined
-    && cpu.wattage + gpu.wattage > powerSupply.wattage
-  ) {
-    concerns.push(`Alerte vérifiée — la puissance indiquée du processeur et de la carte graphique (${cpu.wattage + gpu.wattage} W) dépasse la puissance nominale indiquée de l’alimentation (${powerSupply.wattage} W), avant même les autres composants.`);
-  }
-
-  return concerns;
-}
-
 async function requestGeminiAnalysis(
   profile: PcProfileInput,
   components: ProductRecord[],
-  alternatives: ProductRecord[],
   apiKey: string,
 ): Promise<PcAnalysis> {
-  const totalPrice = components.reduce((total, component) => total + component.price, 0);
-  const verifiedCompatibilityConcerns = getVerifiedCompatibilityConcerns(components);
   const input = {
     userProfile: profile,
-    selectedComponentsTotal: totalPrice,
     selectedComponents: components.map((component) => ({
       name: component.name,
       brand: component.brand,
@@ -141,17 +114,6 @@ async function requestGeminiAnalysis(
       wattage: component.wattage ?? null,
       socket: component.socket ?? null,
     })),
-    availableAlternatives: alternatives.map((component) => ({
-      name: component.name,
-      brand: component.brand,
-      category: component.category,
-      price: component.price,
-      availableStock: component.stock,
-      specifications: component.specs,
-      wattage: component.wattage ?? null,
-      socket: component.socket ?? null,
-    })),
-    verifiedCompatibilityConcerns,
   };
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 30_000);
@@ -166,14 +128,10 @@ async function requestGeminiAnalysis(
         systemInstruction: {
           parts: [{
             text: [
-              "Tu es un conseiller indépendant en matériel PC. Réponds en français et analyse les besoins libres, priorités et budget de l'utilisateur ainsi que les composants réellement sélectionnés.",
-              "Évalue explicitement le processeur et la carte mère, la RAM, le stockage, la carte graphique, l'alimentation, le boîtier et l'usage prévu à partir des informations présentes.",
-              "Le résumé doit évaluer le coût total fourni par les données et le budget lorsqu'il est défini. Les recommandations doivent inclure des alternatives pertinentes en utilisant uniquement les produits présents dans availableAlternatives, avec leur catégorie et prix.",
-              "N'invente jamais de produit, spécification, disponibilité, compatibilité, prix ou benchmark. Ne présente pas une compatibilité comme confirmée sans données techniques explicites.",
-              "Les seuls problèmes vérifiés sont ceux listés dans verifiedCompatibilityConcerns. Reprends-les fidèlement dans concerns; toute autre réserve doit commencer par « À vérifier — » et être présentée comme une incertitude, pas comme une incompatibilité confirmée.",
-              "Si des caractéristiques (notamment socket, puissance, RAM ou dimensions du boîtier) manquent, indique clairement ce qui ne peut pas être vérifié. Distingue les faits vérifiés des recommandations générées.",
-              "Fournis les points forts, les problèmes potentiels et des améliorations concrètes adaptées au profil. Si aucun produit alternatif adéquat n'est fourni, ne fabrique pas de nom de produit.",
-              "Retourne uniquement un objet JSON avec summary (chaîne) et strengths, concerns, recommendations (tableaux de chaînes), sans propriétés supplémentaires.",
+              "Analyse en français la configuration PC sélectionnée et le profil utilisateur : usage, priorités et budget.",
+              "Génère toi-même un résumé, les points forts, les problèmes ou incertitudes, et des recommandations adaptées à ces données.",
+              "Base chaque affirmation sur les composants et spécifications fournis. N'invente pas de caractéristiques ni de modèles de produits; signale les compatibilités impossibles à vérifier faute de données.",
+              "Retourne uniquement un objet JSON avec summary (chaîne) et strengths, concerns, recommendations (tableaux de chaînes).",
             ].join(" "),
           }],
         },
@@ -218,14 +176,7 @@ async function requestGeminiAnalysis(
     } catch {
       throw new GeminiAnalysisError("Gemini returned an unreadable response.", 502);
     }
-    const analysis = parseAnalysis(result);
-    const generatedConcerns = analysis.concerns
-      .filter((concern) => !verifiedCompatibilityConcerns.includes(concern))
-      .map((concern) => concern.startsWith("À vérifier —") ? concern : `À vérifier — ${concern}`);
-    return {
-      ...analysis,
-      concerns: [...verifiedCompatibilityConcerns, ...generatedConcerns].slice(0, 8),
-    };
+    return parseAnalysis(result);
   } catch (error) {
     if (error instanceof GeminiAnalysisError) throw error;
     if (error instanceof Error && error.name === "AbortError") {
@@ -240,11 +191,10 @@ async function requestGeminiAnalysis(
 export async function analyzePcConfiguration(
   profile: PcProfileInput,
   components: ProductRecord[],
-  alternatives: ProductRecord[] = [],
 ): Promise<PcAnalysis> {
   const apiKey = getGeminiApiKey();
   const cacheKey = createHash("sha256")
-    .update(JSON.stringify({ profile, components, alternatives }))
+    .update(JSON.stringify({ profile, components }))
     .digest("hex");
   const cached = analysisCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) return cached.value;
@@ -253,7 +203,7 @@ export async function analyzePcConfiguration(
   const inFlight = inFlightAnalyses.get(cacheKey);
   if (inFlight) return inFlight;
 
-  const request = requestGeminiAnalysis(profile, components, alternatives, apiKey)
+  const request = requestGeminiAnalysis(profile, components, apiKey)
     .then((value) => {
       if (analysisCache.size >= CACHE_MAX_ENTRIES) {
         const oldestKey = analysisCache.keys().next().value;

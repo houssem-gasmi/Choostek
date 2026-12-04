@@ -3,7 +3,7 @@ import rateLimit from "express-rate-limit";
 import { z } from "zod";
 import { verifyToken } from "../middlewares/verifyToken.js";
 import { ChoosTekUser } from "../models/ChoosTekUser.js";
-import { ProductModel, productCategories } from "../models/Product.js";
+import { ProductModel } from "../models/Product.js";
 import { logger } from "../config/loggerSetup.js";
 import { analyzePcConfiguration, GeminiAnalysisError } from "./geminiAnalysis.js";
 
@@ -83,26 +83,11 @@ aiRouter.post("/pc-analysis", verifyToken, perMinuteLimit, dailyLimit, async (re
     }
     const productsById = new Map(products.map((product) => [product.productId, product]));
     const orderedProducts = componentIds.map((id) => productsById.get(id)!);
-    const availableProducts = await ProductModel.find({
-      productId: { $nin: componentIds },
-      stock: { $gt: 0 },
-    })
-      .select("productId name brand category price stock specs wattage socket")
-      .lean();
-    const alternatives = productCategories.flatMap((category) => {
-      const currentPrice = orderedProducts.find((product) => product.category === category)?.price;
-      return availableProducts
-        .filter((product) => product.category === category)
-        .sort((left, right) => currentPrice === undefined
-          ? left.price - right.price
-          : Math.abs(left.price - currentPrice) - Math.abs(right.price - currentPrice))
-        .slice(0, 3);
-    });
     const analysis = await analyzePcConfiguration({
       usage: user.pcUsage ?? "",
       priorities: user.pcPriorities ?? "",
       budget: user.pcBudget ?? null,
-    }, orderedProducts, alternatives);
+    }, orderedProducts);
 
     return res.status(200).json({
       success: true,
