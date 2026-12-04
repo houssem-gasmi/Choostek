@@ -3,7 +3,7 @@
 import { ChoosTekUserType } from "../models/ChoosTekUser.js";
 
 // Shared backend contracts for authorization and consistent API responses.
-export type Role = "SuperAdmin" | "DigitalTeam" | "Customer";
+export type Role = "DigitalTeam" | "Customer";
 
 export type JwtAuthPayload = {
   id: string;

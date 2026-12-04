@@ -1,0 +1,45 @@
+@media (max-width: 850px) {
+  .filters {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    overflow-x: auto;
+    padding: 9px 12px;
+    scrollbar-width: thin;
+    white-space: nowrap;
+  }
+
+  .filters h3 {
+    flex: 0 0 auto;
+    margin: 0;
+  }
+
+  .filters > label {
+    display: none;
+  }
+
+  .filters .filter {
+    width: auto;
+    flex: 0 0 auto;
+    gap: 7px;
+    padding: 8px 10px;
+    border-radius: 999px;
+    background: #f4f7fc;
+    white-space: nowrap;
+  }
+
+  .filters .filter.active {
+    background: #e8effc;
+  }
+
+  .filters .filter-note {
+    display: none;
+  }
+}
+
+@media (max-width: 520px) {
+  .filters {
+    gap: 7px;
+    padding: 8px;
+  }
+}

@@ -11,16 +11,32 @@ type RegistrationPayload = AuthPayload & {
   confirmPassword: string;
 };
 
+type LoginOtpPayload = {
+  email: string;
+  challengeId: string;
+  code: string;
+};
+
+type SignupOtpPayload = LoginOtpPayload;
+
 type AuthResponse = {
   success: boolean;
   message: string;
-  data?: { firstName?: string; lastName?: string; email?: string; role?: string };
+  data?: {
+    firstName?: string;
+    lastName?: string;
+    email?: string;
+    role?: string;
+    requiresOtp?: boolean;
+    challengeId?: string;
+    expiresInSeconds?: number;
+  };
 };
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
 // Send credential requests with cookies enabled so the backend can set the HTTP-only session.
-async function request(path: string, payload: AuthPayload | RegistrationPayload): Promise<AuthResponse> {
+async function request(path: string, payload: AuthPayload | RegistrationPayload | LoginOtpPayload): Promise<AuthResponse> {
   const response = await fetch(`${API_URL}${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -34,6 +50,14 @@ async function request(path: string, payload: AuthPayload | RegistrationPayload)
 
 export function login(payload: AuthPayload) {
   return request('/user/login', payload);
+}
+
+export function verifyLoginOtp(payload: LoginOtpPayload) {
+  return request('/user/login/verify-otp', payload);
+}
+
+export function verifySignupOtp(payload: SignupOtpPayload) {
+  return request('/user/register/verify-email', payload);
 }
 
 export function register(payload: RegistrationPayload) {

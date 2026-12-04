@@ -49,8 +49,8 @@ export const getLoggedInUserController = async (
         pcUsage: userInfo.pcUsage ?? "",
         pcPriorities: userInfo.pcPriorities ?? "",
         pcBudget: userInfo.pcBudget ?? null,
-        isEnabled: userInfo.isEnabled,
-        isArchived: userInfo.isArchived,
+        isEnabled: userInfo.isEnabled ?? true,
+        isArchived: userInfo.isArchived ?? false,
       },
     });
   } catch (e) {

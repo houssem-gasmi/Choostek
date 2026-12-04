@@ -144,6 +144,49 @@
   font-size: 10px;
 }
 
+.auth-otp-message {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.auth-page .auth-otp-field {
+  gap: 9px;
+}
+
+.auth-page .auth-otp-field > span {
+  color: #0f766e;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.auth-page .auth-otp-field input {
+  height: 68px;
+  border: 2px solid #5eead4;
+  border-radius: 12px;
+  background: #f0fdfa;
+  color: #0f766e;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: 0.3em;
+  text-align: center;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.auth-page .auth-otp-field input:focus {
+  border-color: #0f766e;
+  outline: 3px solid #99f6e4;
+  outline-offset: 1px;
+}
+
+.auth-page .auth-otp-field input::placeholder {
+  color: #99cfc7;
+  letter-spacing: 0.3em;
+}
+
 .auth-page .auth-field input {
   width: 100%;
   min-width: 0;

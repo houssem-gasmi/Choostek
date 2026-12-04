@@ -6,7 +6,7 @@ import { ResponseResult } from "../types/types.js";
 type ProductDto = Omit<ProductRecord, "productId"> & { id: string };
 
 // Keep the API's public `id` stable while MongoDB stores it as `productId`.
-function toProductDto(product: ProductRecord): ProductDto {
+export function toProductDto(product: ProductRecord): ProductDto {
   const { productId, name, brand, category, price, stock, specs, image, wattage, socket, isDemo } = product;
   return { id: productId, name, brand, category, price, stock, specs, image, wattage, socket, isDemo };
 }

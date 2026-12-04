@@ -6,7 +6,7 @@ declare namespace Express {
     user: {
       id: string;
       email: string;
-      role: "SuperAdmin" | "DigitalTeam" | "Customer";
+      role: "DigitalTeam" | "Customer";
     };
   }
 }

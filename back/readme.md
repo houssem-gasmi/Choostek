@@ -47,7 +47,7 @@ Make sure you have the following installed:
     Copy `.env.example` to `.env` in the `back` directory if needed, then configure:
 
     ```plaintext
-    MONGO_URI=<Your MongoDB URI>
+    MONGODB_URI=mongodb://127.0.0.1:27017/choostek
     PORT=5000
     JWT_SECRET=<Your JWT Secret Key>
     MAIL_USER=<Your Email Address>
@@ -57,7 +57,9 @@ Make sure you have the following installed:
     GEMINI_API_KEY=<Google Gemini API key>
     ```
 
-    - Replace `<Your MongoDB URI>` with your MongoDB connection string.
+    - Keep the existing local database name to continue using its data. In production, set `MONGODB_URI` to your Atlas connection string in Render's Environment settings.
+    - Login requires a six-digit email verification code. Configure `MAIL_USER` and `MAIL_PASSWORD`; codes expire after 10 minutes and allow up to five attempts.
+    - New accounts also receive a welcome email with a verification code and cannot sign in until they verify the email.
     5. **Run the application:**
 
     ```bash
@@ -80,6 +82,25 @@ Make sure you have the following installed:
     `specs`, and `image`; `wattage`, `socket`, and the `isDemo` display flag are optional.
     Categories are `CPU`,
     `GPU`, `Carte mère`, `RAM`, `Stockage`, `Alimentation`, and `Boîtier`.
+
+    ### Orders and reports
+
+    Signed-in customers can create cash-on-delivery orders with `POST /api/orders`; prices,
+    totals, and stock are validated by the backend. Customers can read their own orders at
+    `GET /api/orders/mine`. DigitalTeam reviews all orders at `GET /api/admin/orders` and
+    updates their workflow status through `PATCH /api/admin/orders/:orderId/status`.
+    Cancelled orders return reserved quantities to inventory.
+
+    `POST /api/reports` stores a report from a visitor or signed-in user. For signed-in
+    users, the backend uses the account's name, email, and phone number rather than trusting
+    contact details sent by the browser. DigitalTeam reads the report inbox at
+    `GET /api/reports` and updates report status through `PATCH /api/reports/:reportId/status`.
+
+    ### Administrator role
+
+    `DigitalTeam` is the only active administrator role. During startup, existing
+    `SuperAdmin` accounts and their signed-in tokens are mapped to `DigitalTeam`; no new
+    administrator account is created automatically.
 
     ### PC analysis with Gemini
 

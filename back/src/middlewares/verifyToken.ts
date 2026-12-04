@@ -15,9 +15,12 @@ export const verifyToken = (req: Request, res: Response<ResponseResult<null>>, n
     });
   }
 
-  let user;
+  let user: JwtAuthPayload;
   try {
-    user = jwt.verify(token, process.env.JWT_SECRET as string) as JwtAuthPayload;
+    const decoded = jwt.verify(token, process.env.JWT_SECRET as string) as Omit<JwtAuthPayload, "role"> & {
+      role: JwtAuthPayload["role"] | "SuperAdmin";
+    };
+    user = { ...decoded, role: decoded.role === "SuperAdmin" ? "DigitalTeam" : decoded.role };
   } catch (error) {
     console.error("JWT Verification Error:", error); // Log JWT verification errors
     return res.status(401).json({

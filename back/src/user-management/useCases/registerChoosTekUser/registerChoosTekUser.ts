@@ -1,16 +1,93 @@
 import * as bcrypt from "bcrypt";
+import { randomUUID } from "node:crypto";
 import { Request, Response } from "express";
-import { ResponseResult, ResponseWithToken } from "../../../types/types.js";
-import { ChoosTekUser } from "../../../models/ChoosTekUser.js";
-import { sendMail } from "../../../services/mailingService.js";
-import { logger } from "../../../config/loggerSetup.js";
+import jwt from "jsonwebtoken";
 import validator from "validator";
-import jwt from "jsonwebtoken";  // Import jsonwebtoken to create a token
+import { ChoosTekUser } from "../../../models/ChoosTekUser.js";
+import { ResponseResult } from "../../../types/types.js";
+import { logger } from "../../../config/loggerSetup.js";
+import { buildVerificationEmail, sendMail } from "../../../services/mailingService.js";
+import { createOneTimeCode, hashOneTimeCode, matchesOneTimeCode } from "../../../services/oneTimeCode.js";
+import { LoginResponseDto } from "../login/loginResponseDto.js";
 
-// Validate the registration form, persist a hashed-password customer, then start a session.
+const SIGNUP_OTP_TTL_MS = 10 * 60 * 1000;
+const SIGNUP_OTP_COOLDOWN_MS = 30 * 1000;
+const SIGNUP_OTP_MAX_ATTEMPTS = 5;
+const signupOtpFields = {
+  signupOtpChallengeId: 1,
+  signupOtpHash: 1,
+  signupOtpExpiresAt: 1,
+  signupOtpAttempts: 1,
+};
+
+type SignupChallengeDto = {
+  requiresOtp: true;
+  challengeId: string;
+  expiresInSeconds: number;
+};
+
+async function clearSignupOtp(userId: unknown, challengeId: string, clearCooldown = false) {
+  const fields = clearCooldown ? { ...signupOtpFields, signupOtpSentAt: 1 } : signupOtpFields;
+  await ChoosTekUser.updateOne(
+    { _id: userId, signupOtpChallengeId: challengeId },
+    { $unset: fields },
+  );
+}
+
+async function issueSignupOtp(user: {
+  _id: unknown;
+  firstName: string;
+  lastName: string;
+  email: string;
+}): Promise<string | null> {
+  const now = new Date();
+  const challengeId = randomUUID();
+  const code = createOneTimeCode();
+  const otpHash = hashOneTimeCode("signup", challengeId, code);
+  const cooldownCutoff = new Date(now.getTime() - SIGNUP_OTP_COOLDOWN_MS);
+  const challengeCreated = await ChoosTekUser.updateOne(
+    {
+      _id: user._id,
+      emailVerified: false,
+      $or: [
+        { signupOtpSentAt: { $exists: false } },
+        { signupOtpSentAt: { $lte: cooldownCutoff } },
+      ],
+    },
+    {
+      $set: {
+        signupOtpChallengeId: challengeId,
+        signupOtpHash: otpHash,
+        signupOtpExpiresAt: new Date(now.getTime() + SIGNUP_OTP_TTL_MS),
+        signupOtpSentAt: now,
+        signupOtpAttempts: 0,
+      },
+    },
+  );
+  if (challengeCreated.modifiedCount !== 1) return null;
+
+  try {
+    await sendMail(
+      "Bienvenue chez ChoosTek - vérifiez votre adresse",
+      buildVerificationEmail({
+        title: "Bienvenue chez ChoosTek !",
+        recipientName: `${user.firstName} ${user.lastName}`,
+        message: "Merci d’avoir créé votre compte. Confirmez votre adresse email avec le code ci-dessous pour activer votre espace.",
+        code,
+      }),
+      user.email,
+    );
+    return challengeId;
+  } catch (error) {
+    await clearSignupOtp(user._id, challengeId, true);
+    logger.error({ error }, "Failed to send signup verification code.");
+    throw error;
+  }
+}
+
 export const registerChoosTekUserController = async (
   req: Request,
-  res: Response<ResponseResult<ResponseWithToken>> 
+  res: Response<ResponseResult<SignupChallengeDto>>
 ) => {
   try {
     const { firstName, lastName, email, password, confirmPassword, phoneNumber, country } = req.body;
@@ -49,9 +126,8 @@ export const registerChoosTekUserController = async (
       });
     }
 
-    // Check if user exists
-    const userExists = await ChoosTekUser.findOne({ email: normalizedEmail });
-    if (userExists) {
+    let user = await ChoosTekUser.findOne({ email: normalizedEmail }).select("+signupOtpSentAt");
+    if (user && user.emailVerified !== false) {
       return res.status(400).json({
         message: "User with this email already exists",
         status: 400,
@@ -59,39 +135,164 @@ export const registerChoosTekUserController = async (
       });
     }
 
-    // Store only the bcrypt hash; the submitted password is never persisted as-is.
-    const hashedPassword = await bcrypt.hash(password, 10);
-
-    // Create new user (default role is "Customer")
-    const newUser = await ChoosTekUser.create({
-      firstName: firstName.trim(),
-      lastName: lastName.trim(),
-      email: normalizedEmail,
-      password: hashedPassword,
-      role: "Customer", // Default role as "Customer"
-      phoneNumber: phoneNumber.trim(),
-      country: country.trim(),
-    });
-
-    logger.info("New user created successfully");
-
-    // Send welcome email
-    try {
-      await sendMail("Welcome to ChoosTek", `${newUser.firstName} Welcome to ChoosTek PC Builder`, newUser.email);
-      logger.info("Welcome mail sent successfully");
-    } catch (emailError) {
-      logger.error("Failed to send welcome email", emailError);
+    if (user) {
+      if (!await bcrypt.compare(password, user.password)) {
+        return res.status(400).json({
+          message: "Invalid email or password",
+          status: 400,
+          success: false,
+        });
+      }
+    } else {
+      const hashedPassword = await bcrypt.hash(password, 10);
+      user = await ChoosTekUser.create({
+        firstName: firstName.trim(),
+        lastName: lastName.trim(),
+        email: normalizedEmail,
+        password: hashedPassword,
+        role: "Customer",
+        phoneNumber: phoneNumber.trim(),
+        country: country.trim(),
+        pcUsage: "",
+        pcPriorities: "",
+        pcBudget: null,
+        isEnabled: true,
+        isArchived: false,
+        loginOtpAttempts: 0,
+        emailVerified: false,
+        signupOtpAttempts: 0,
+      });
+      logger.info("New unverified user account created.");
     }
 
-    // Create JWT token
-    const token = jwt.sign(
-      {
-        id: newUser._id,
-        email: newUser.email,
-        role: newUser.role,
+    let challengeId: string | null;
+    try {
+      challengeId = await issueSignupOtp(user);
+    } catch {
+      return res.status(503).json({
+        message: "Could not send the verification code. Check the email configuration and try again.",
+        status: 503,
+        success: false,
+      });
+    }
+    if (!challengeId) {
+      return res.status(429).json({
+        message: "Wait before requesting another verification code.",
+        status: 429,
+        success: false,
+      });
+    }
+
+    return res.status(200).json({
+      message: "A welcome message and verification code were sent to your email.",
+      status: 200,
+      success: true,
+      data: {
+        requiresOtp: true,
+        challengeId,
+        expiresInSeconds: SIGNUP_OTP_TTL_MS / 1000,
       },
-      process.env.JWT_SECRET as string, 
-      { expiresIn: "1d" } 
+    });
+  } catch (error: unknown) {
+    logger.error({ error }, "Error during registration.");
+    return res.status(500).json({
+      message: "An error occurred while processing your request. Please try again later.",
+      status: 500,
+      success: false,
+    });
+  }
+};
+
+export const verifySignupOtpController = async (
+  req: Request,
+  res: Response
+) => {
+  try {
+    const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+    const challengeId = typeof req.body?.challengeId === "string" ? req.body.challengeId : "";
+    const code = typeof req.body?.code === "string" ? req.body.code.trim() : "";
+    if (!email || !challengeId || !/^\d{6}$/.test(code)) {
+      return res.status(400).json({
+        message: "Enter the six-digit verification code.",
+        status: 400,
+        success: false,
+      });
+    }
+
+    const now = new Date();
+    const user = await ChoosTekUser.findOne({
+      email,
+      emailVerified: false,
+      signupOtpChallengeId: challengeId,
+      signupOtpExpiresAt: { $gt: now },
+      signupOtpAttempts: { $lt: SIGNUP_OTP_MAX_ATTEMPTS },
+    }).select("+signupOtpChallengeId +signupOtpHash +signupOtpExpiresAt +signupOtpAttempts");
+    if (!user?.signupOtpHash) {
+      return res.status(400).json({
+        message: "The verification code is invalid or expired. Sign up again to request a new code.",
+        status: 400,
+        success: false,
+      });
+    }
+
+    if (!matchesOneTimeCode("signup", challengeId, code, user.signupOtpHash)) {
+      const currentAttempts = user.signupOtpAttempts ?? 0;
+      const attemptResult = await ChoosTekUser.updateOne(
+        {
+          _id: user._id,
+          signupOtpChallengeId: challengeId,
+          signupOtpHash: user.signupOtpHash,
+          signupOtpAttempts: currentAttempts,
+          signupOtpExpiresAt: { $gt: now },
+        },
+        { $inc: { signupOtpAttempts: 1 } },
+      );
+      if (attemptResult.modifiedCount !== 1) {
+        return res.status(400).json({
+          message: "The verification code is invalid or expired. Sign up again to request a new code.",
+          status: 400,
+          success: false,
+        });
+      }
+      if (currentAttempts + 1 >= SIGNUP_OTP_MAX_ATTEMPTS) {
+        await clearSignupOtp(user._id, challengeId);
+      }
+      return res.status(400).json({
+        message: "The verification code is invalid or expired. Sign up again to request a new code.",
+        status: 400,
+        success: false,
+      });
+    }
+
+    const verifiedUser = await ChoosTekUser.findOneAndUpdate(
+      {
+        _id: user._id,
+        emailVerified: false,
+        signupOtpChallengeId: challengeId,
+        signupOtpHash: user.signupOtpHash,
+        signupOtpExpiresAt: { $gt: now },
+        signupOtpAttempts: { $lt: SIGNUP_OTP_MAX_ATTEMPTS },
+      },
+      {
+        $set: { emailVerified: true },
+        $unset: { ...signupOtpFields, signupOtpSentAt: 1 },
+      },
+      { new: true },
+    );
+    if (!verifiedUser) {
+      return res.status(400).json({
+        message: "The verification code is invalid or expired. Sign up again to request a new code.",
+        status: 400,
+        success: false,
+      });
+    }
+
+    const secret = process.env.JWT_SECRET;
+    if (!secret) throw new Error("JWT_SECRET is not defined.");
+    const token = jwt.sign(
+      { id: verifiedUser._id, email: verifiedUser.email, role: verifiedUser.role },
+      secret,
+      { expiresIn: "1d" },
     );
     res.cookie("token", token, {
       path: "/",
@@ -100,36 +301,23 @@ export const registerChoosTekUserController = async (
       sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
       secure: process.env.NODE_ENV === "production",
     });
-    logger.info("JWT token generated for new user");
-
-    // Return user data with token
-    res.status(200).json({
-      message: "User registered successfully",
+    const data: LoginResponseDto = {
+      firstName: verifiedUser.firstName,
+      lastName: verifiedUser.lastName,
+      email: verifiedUser.email,
+      phoneNumber: verifiedUser.phoneNumber,
+      role: verifiedUser.role,
+    };
+    return res.status(200).json({
+      message: "Email verified and account created successfully.",
       status: 200,
       success: true,
-      data: {
-        firstName: newUser.firstName,
-        lastName: newUser.lastName,
-        email: newUser.email,
-        phoneNumber: newUser.phoneNumber,
-        role: newUser.role,
-        isEnabled: newUser.isEnabled,
-        isArchived: newUser.isArchived,
-        country: newUser.country,
-        token, // Send the generated token back to the user
-      },
+      data,
     });
-  } catch (error: unknown) {
-    // Check if the error is an instance of Error
-    if (error instanceof Error) {
-      logger.error("Error during registration:", error.message, { error });
-    } else {
-      logger.error("Unknown error during registration", { error });
-    }
-
-    // Respond with a generic error message
-    res.status(500).json({
-      message: "An error occurred while processing your request. Please try again later.",
+  } catch (error) {
+    logger.error({ error }, "Failed to verify signup email.");
+    return res.status(500).json({
+      message: "Could not verify the email. Please try again.",
       status: 500,
       success: false,
     });

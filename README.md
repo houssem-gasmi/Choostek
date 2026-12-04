@@ -11,12 +11,14 @@ separate TypeScript applications in this repository.
 - PC Builder with one component slot per category, saved usage/priorities/budget, and AI analysis.
 - Account registration, login, logout, current-session lookup, password changes, and password reset.
 - Guest and signed-in carts stored separately in `localStorage`; a guest cart is merged on login.
-- Admin summary for customer/product counts and low-stock products.
+- Cash-on-delivery checkout with server-side price/stock validation and order history.
+- User reports with required callback phone numbers and a DigitalTeam inbox.
+- DigitalTeam dashboard for product inventory, orders, support reports, and stock alerts.
 
 The starter catalogue is demonstration data: prices and stock counts are indicative, and
 images are illustrative rather than product photography. Replace them with verified offers
-before using the site for sales. Order checkout and saved-build history are UI placeholders;
-the backend does not currently provide order processing.
+before using the site for sales. Checkout records orders for cash-on-delivery processing;
+there is no online payment provider. Saved-build history remains a UI placeholder.
 
 ## Application structure
 
@@ -24,13 +26,15 @@ the backend does not currently provide order processing.
 choostek/
 |-- back/
 |   |-- src/
-|   |   |-- admin/                 Admin-only summary route
+|   |   |-- admin/                 DigitalTeam summary, product, and order routes
 |   |   |-- ai/                    PC-analysis route and Gemini integration
 |   |   |-- config/                MongoDB, CORS, logging, and rate-limit setup
 |   |   |-- middlewares/           JWT, role, upload, and error handling
-|   |   |-- models/                Mongoose user, product, and reset-token schemas
-|   |   |-- products/              Catalogue API
-|   |   |-- services/              Email delivery and demonstration catalogue seeding
+|   |   |-- models/                User, product, order, report, and reset-token schemas
+|   |   |-- orders/                Customer checkout and order-history API
+|   |   |-- products/              Public catalogue API
+|   |   |-- reports/               User reports and DigitalTeam inbox API
+|   |   |-- services/              Email delivery, catalogue seeding, and role migration
 |   |   |-- user-management/       Authentication, profile, and password routes
 |   |   |-- index.ts               API entry point and application bootstrap
 |   |-- .env.example               Backend environment-variable template
@@ -80,30 +84,52 @@ The JSON keys remain English so the existing frontend contract stays stable.
 The backend sets the signed-in session in an HTTP-only `token` cookie. Protected routes use
 `verifyToken`; admin operations additionally use `verifyRole`. The Admin page's role check
 only controls frontend navigation and is not a substitute for backend authorization.
+Password sign-in sends a six-digit email code; it expires after 10 minutes and allows up to
+five attempts. Configure `MAIL_USER` and `MAIL_PASSWORD` for this flow. The session cookie is
+issued only after the code is verified. New registrations receive a welcome email with a
+verification code and must verify it before their first session is created.
 
-The backend no longer creates a SuperAdmin during startup. Admin accounts must already be
-provisioned in MongoDB through a trusted administrative process. Removing the startup seed
-does not remove the admin role or the protected admin routes.
+DigitalTeam is the only administrator role. On startup, existing accounts with the retired
+SuperAdmin role are migrated to DigitalTeam; no administrator account is created automatically.
+New DigitalTeam accounts must be provisioned through a trusted administrative process.
 
 ### Cart
 
 The cart is browser-side state, persisted under a guest key or an account-specific key.
-When a user signs in, the guest and account carts are merged by product ID. Checkout is not
-implemented yet.
+When a user signs in, the guest and account carts are merged by product ID. Signed-in users
+can submit a delivery address and place a cash-on-delivery order. The backend recalculates
+prices, checks and reserves stock, and returns a confirmation reference. DigitalTeam can
+advance order status; cancellation restores reserved stock. Orders are not charged online.
+
+### User reports
+
+Visitors and signed-in customers can submit a report. A phone number is required; signed-in
+users receive the number from their account profile and cannot edit it in the report form.
+Reports are stored in MongoDB and appear in the DigitalTeam dashboard, where their status
+can be updated.
 
 ## API overview
 
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `POST` | `/api/user/register` | Register a customer |
-| `POST` | `/api/user/login` | Sign in and set the session cookie |
+| `POST` | `/api/user/register/verify-email` | Verify a new customer's email and create their session |
+| `POST` | `/api/user/login` | Validate credentials and send a sign-in code |
+| `POST` | `/api/user/login/verify-otp` | Verify the emailed sign-in code and set the session cookie |
 | `POST` | `/api/user/logout` | Clear the session cookie |
 | `GET` | `/api/user/me` | Read the current signed-in user |
 | `PUT` | `/api/user/change-password` | Change the signed-in user's password |
 | `GET`, `POST` | `/api/user/reset-password` | Validate a reset link and update a password |
 | `GET` | `/api/products` | List/search/filter products |
 | `GET` | `/api/products/:productId` | Read one product |
-| `GET` | `/api/admin/summary` | Read admin counts and low-stock count |
+| `POST` | `/api/orders` | Place an authenticated cash-on-delivery order |
+| `GET` | `/api/orders/mine` | Read the signed-in user's orders |
+| `POST` | `/api/reports` | Submit a user or guest report |
+| `GET` | `/api/reports` | Read the DigitalTeam report inbox |
+| `GET` | `/api/admin/summary` | Read DigitalTeam metrics |
+| `POST`, `PATCH`, `DELETE` | `/api/admin/products` | Manage catalogue products (DigitalTeam) |
+| `GET` | `/api/admin/orders` | Read all orders (DigitalTeam) |
+| `PATCH` | `/api/admin/orders/:orderId/status` | Advance/cancel an order (DigitalTeam) |
 | `POST` | `/api/ai/pc-analysis` | Analyze selected components and profile with Gemini |
 
 Some account-management endpoints are role-protected. See
@@ -132,17 +158,21 @@ Fill in the backend `.env` file:
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
-| `MONGO_URI` | Yes | MongoDB connection string |
+| `MONGODB_URI` | For hosted DB | MongoDB connection string; defaults to local MongoDB in development |
 | `JWT_SECRET` | Yes | Signs and verifies session cookies |
 | `GEMINI_API_KEY` | For PC analysis | Gemini API key; backend only |
 | `PORT` | No | API port; defaults to `5000` |
 | `CORS_ORIGIN` | No | Comma-separated allowed browser origins |
 | `FRONTEND_URL` | For reset links | Frontend origin used in password-reset emails |
-| `MAIL_USER` | For email | Gmail sender account |
-| `MAIL_PASSWORD` | For email | Gmail app password |
+| `MAIL_USER` | For login OTP and email | Gmail sender account |
+| `MAIL_PASSWORD` | For login OTP and email | Gmail app password |
 
-Keep `.env` out of Git and never put `GEMINI_API_KEY` in frontend configuration. The backend
-loads `.env.local` and `.env` relative to the `back` directory. Startup connects to MongoDB
+Keep `.env` out of Git and never put database credentials or `GEMINI_API_KEY` in frontend
+configuration. The backend loads `.env.local` and `.env` relative to the `back` directory.
+Locally, use `MONGODB_URI` for the same database name as your existing local data; otherwise
+the development fallback is `mongodb://127.0.0.1:27017/choostek`. In production, set
+`MONGODB_URI` (Atlas connection string) and `NODE_ENV=production` in the hosting environment.
+Startup connects to MongoDB
 and inserts any missing demonstration catalogue records without replacing existing
 product details. Known seed records are marked as demo data in the API response.
 

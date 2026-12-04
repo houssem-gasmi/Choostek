@@ -11,6 +11,7 @@ type ContextValue = {
   products: Product[];
   productsLoading: boolean;
   productsError: string | null;
+  refreshProducts: () => Promise<Product[]>;
   user: CurrentUser | null;
   authLoading: boolean;
   addToCart: (product: Product) => void;
@@ -162,6 +163,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setAuthLoading(false);
     return currentUser;
   };
+  const refreshProducts = async () => {
+    setProductsLoading(true);
+    setProductsError(null);
+    try {
+      const currentProducts = await getProducts();
+      setProducts(currentProducts);
+      return currentProducts;
+    } catch (error) {
+      setProductsError(error instanceof Error ? error.message : 'Impossible de charger le catalogue.');
+      throw error;
+    } finally {
+      setProductsLoading(false);
+    }
+  };
   const signOut = async () => {
     await logout();
     ++authRequestVersion.current;
@@ -173,6 +188,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setUser(null);
     setAuthLoading(false);
   };
-  return <Context.Provider value={{ cart, build, products, productsLoading, productsError, user, authLoading, addToCart, removeFromCart, updateQuantity, selectComponent, clearBuild: () => setBuild({}), refreshUser, signOut, total }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ cart, build, products, productsLoading, productsError, refreshProducts, user, authLoading, addToCart, removeFromCart, updateQuantity, selectComponent, clearBuild: () => setBuild({}), refreshUser, signOut, total }}>{children}</Context.Provider>;
 }
 export const useApp = () => { const context = useContext(Context); if (!context) throw new Error('useApp doit être utilisé dans AppProvider'); return context; };

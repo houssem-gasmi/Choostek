@@ -13,12 +13,15 @@ import { corsConfigFactory } from "./config/corsConfig.js";
 
 import { connectToDatabase } from "./config/databaseSetup.js";
 import { seedProducts } from "./services/seedProducts.js";
+import { migrateLegacyAdminRole } from "./services/migrateLegacyAdminRole.js";
 import { GlobalErrorHandler } from "./middlewares/errorHandler.js";
 import { rateLimiterFactory } from "./config/rateLimiterConfig.js";
 import { userManagementRouter } from "./user-management/userManagementRouter.js";
 import { productRouter } from "./products/productRouter.js";
 import { adminRouter } from "./admin/adminRouter.js";
 import { aiRouter } from "./ai/aiRouter.js";
+import { ordersRouter } from "./orders/ordersRouter.js";
+import { reportsRouter } from "./reports/reportsRouter.js";
 
 
 const __dirname = dirname(fileURLToPath(import.meta.url)); // get the current directory name (esm compatible)
@@ -46,6 +49,8 @@ app.use("/api/user", userManagementRouter);
 app.use("/api/products", productRouter);
 app.use("/api/admin", adminRouter);
 app.use("/api/ai", aiRouter);
+app.use("/api/orders", ordersRouter);
+app.use("/api/reports", reportsRouter);
 
 
 app.use(GlobalErrorHandler);
@@ -53,6 +58,7 @@ app.use(GlobalErrorHandler);
 // bootstrap and start the server
 const bootstrapServer = async () => {
   await connectToDatabase();
+  await migrateLegacyAdminRole();
   // Seed starter products only when the MongoDB catalogue is empty.
   await seedProducts();
 

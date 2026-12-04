@@ -1,7 +1,8 @@
 import express from "express";
 import { verifyRole } from "../middlewares/verifyRole.js";
 import { verifyToken } from "../middlewares/verifyToken.js";
-import { loginUserController } from "./useCases/login/login.js";
+import { loginUserController, verifyLoginOtpController } from "./useCases/login/login.js";
+import { verifySignupOtpController } from "./useCases/registerChoosTekUser/registerChoosTekUser.js";
 import { changePasswordController } from "./useCases/changePassword/changePassword.js";
 
 
@@ -16,7 +17,9 @@ export const userManagementRouter = express.Router();
 
 // Public routes for account creation, sign-in, and session cleanup.
 userManagementRouter.post("/register", registerChoosTekUserController);
+userManagementRouter.post("/register/verify-email", verifySignupOtpController);
 userManagementRouter.post("/login", loginUserController);
+userManagementRouter.post("/login/verify-otp", verifyLoginOtpController);
 userManagementRouter.post("/logout", (_req, res) => {
   res.clearCookie("token", {
     path: "/",
@@ -39,6 +42,6 @@ userManagementRouter.post("/reset-password", handleForgetPasswordController);
 userManagementRouter.put(
   "/handle-Account-Status",
   verifyToken,
-  verifyRole(["DigitalTeam", "SuperAdmin"]),
+  verifyRole(["DigitalTeam"]),
   handleAccountStatusController
 );

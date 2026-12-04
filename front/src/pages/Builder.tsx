@@ -4,6 +4,7 @@ import { AlertTriangle, BriefcaseBusiness, Check, CheckCircle2, ChevronDown, Cpu
 import { Category } from '../types';
 import { useApp } from '../store/AppContext';
 import { analyzePcConfiguration, PcAnalysis, PcProfile } from '../services/aiApi';
+import { ProductImage } from '../components/ProductImage';
 
 const slots: Category[] = ['CPU', 'Carte mère', 'GPU', 'RAM', 'Stockage', 'Alimentation', 'Boîtier'];
 const usageOptions = [
@@ -168,7 +169,7 @@ export function Builder() {
                     disabled={product.stock === 0}
                     onClick={() => { setAddedMessage(''); selectComponent(product); setOpen(index < slots.length - 1 ? slots[index + 1] : null); }}
                   >
-                    <img src={product.image} alt="" />
+                    <ProductImage src={product.image} alt="" />
                     <span><b>{product.name}</b><small>{product.specs}</small></span>
                     <strong>{product.price.toLocaleString('fr-FR')} DT{product.isDemo ? '*' : ''}</strong>
                   </button>)
