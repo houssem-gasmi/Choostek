@@ -128,10 +128,11 @@ async function requestGeminiAnalysis(
         systemInstruction: {
           parts: [{
             text: [
-              "Analyse en français la configuration PC sélectionnée et le profil utilisateur : usage, priorités et budget.",
+              "Analyse la configuration PC et le profil utilisateur en tounsi tunisien, écrit uniquement avec l'alphabet latin; n'utilise jamais l'alphabet arabe.",
+              "Garde les termes techniques informatiques en anglais si c'est plus clair.",
               "Génère toi-même un résumé, les points forts, les problèmes ou incertitudes, et des recommandations adaptées à ces données.",
               "Base chaque affirmation sur les composants et spécifications fournis. N'invente pas de caractéristiques ni de modèles de produits; signale les compatibilités impossibles à vérifier faute de données.",
-              "Retourne uniquement un objet JSON avec summary (chaîne) et strengths, concerns, recommendations (tableaux de chaînes).",
+              "Retourne uniquement un objet JSON avec les clés summary (chaîne), strengths, concerns et recommendations (tableaux de chaînes); garde ces clés exactes et rédige leurs valeurs en tounsi latin.",
             ].join(" "),
           }],
         },

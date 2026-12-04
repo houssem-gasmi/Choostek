@@ -14,7 +14,6 @@ import { connectToDatabase } from "./config/databaseSetup.js";
 import { seedProducts } from "./services/seedProducts.js";
 import { GlobalErrorHandler } from "./middlewares/errorHandler.js";
 import { rateLimiterFactory } from "./config/rateLimiterConfig.js";
-import { initializeSuperAdmin } from "./services/initializeSuperAdmin.js";
 import { userManagementRouter } from "./user-management/userManagementRouter.js";
 import { productRouter } from "./products/productRouter.js";
 import { adminRouter } from "./admin/adminRouter.js";
@@ -52,7 +51,6 @@ app.use(GlobalErrorHandler);
 // bootstrap and start the server
 const bootstrapServer = async () => {
   await connectToDatabase();
-  await initializeSuperAdmin();
   await seedProducts();
 
   const port = Number(process.env.PORT || 5000);

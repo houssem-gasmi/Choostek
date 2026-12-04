@@ -70,7 +70,6 @@ export const registerChoosTekUserController = async (
       role: "Customer", // Default role as "Customer"
       phoneNumber: phoneNumber.trim(),
       country: country.trim(),
-      isEnabled: true,
     });
 
     logger.info("New user created successfully");
