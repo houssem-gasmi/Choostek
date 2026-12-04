@@ -112,7 +112,7 @@ export function Builder() {
         })
         .catch((error: unknown) => {
           if (controller.signal.aborted) return;
-          setAnalysisError(error instanceof Error ? error.message : 'Qwen n’a pas pu analyser cette configuration.');
+          setAnalysisError(error instanceof Error ? error.message : 'Gemini n’a pas pu analyser cette configuration.');
           setAnalysisState('error');
         });
     }, 750);
@@ -142,7 +142,7 @@ export function Builder() {
 
   return <section className="container page builder-page">
     <div className="builder-heading">
-      <div><span className="eyebrow">Assistant de configuration</span><h1>Construisez votre PC.</h1><p>Sélectionnez vos composants et recevez une analyse personnalisée de Qwen.</p></div>
+      <div><span className="eyebrow">Assistant de configuration</span><h1>Construisez votre PC.</h1><p>Sélectionnez vos composants et recevez une analyse personnalisée de Gemini.</p></div>
       <button className="button secondary" onClick={() => { clearBuild(); setAddedMessage(''); }}><RotateCcw size={16} /> Réinitialiser</button>
     </div>
     <div className="builder-layout">
@@ -244,12 +244,12 @@ export function Builder() {
                 ? <small id="pc-budget-error" className="pc-profile-error">Saisissez un montant entier entre 0 et 1 000 000 000 DT.</small>
                 : <small id="pc-budget-help" className="pc-profile-helper">Laissez vide si vous n’avez pas de limite.</small>}
             </label>
-          </div> : <p><Link to="/connexion" state={{ returnTo: '/pc-builder' }}>Connectez-vous</Link> pour enregistrer vos besoins et obtenir une analyse Qwen personnalisée.</p>}
+          </div> : <p><Link to="/connexion" state={{ returnTo: '/pc-builder' }}>Connectez-vous</Link> pour enregistrer vos besoins et obtenir une analyse Gemini personnalisée.</p>}
         </section>
 
         <section className={`ai-advisor auto ${analysisState}`} aria-live="polite">
-          <div className="ai-header"><div className="ai-icon"><Sparkles size={16} /></div><div><b>Analyse Qwen</b><small>{analysisState === 'loading' ? 'Analyse de votre profil et des composants…' : analysisState === 'ready' ? 'Analyse générée par Qwen' : analysisState === 'error' ? 'L’analyse n’a pas abouti' : 'L’analyse démarre quand un profil ou des composants sont fournis.'}</small></div></div>
-          {analysisState === 'loading' && <p>Qwen analyse votre configuration et vos priorités.</p>}
+          <div className="ai-header"><div className="ai-icon"><Sparkles size={16} /></div><div><b>Analyse Gemini</b><small>{analysisState === 'loading' ? 'Analyse de votre profil et des composants…' : analysisState === 'ready' ? 'Analyse générée par Gemini' : analysisState === 'error' ? 'L’analyse n’a pas abouti' : 'L’analyse démarre quand un profil ou des composants sont fournis.'}</small></div></div>
+          {analysisState === 'loading' && <p>Gemini analyse votre configuration et vos priorités.</p>}
           {analysisState === 'error' && <p className="auth-error" role="alert">{analysisError}</p>}
           {analysis && <>
             <p>{analysis.summary}</p>

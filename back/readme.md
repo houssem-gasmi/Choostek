@@ -54,7 +54,7 @@ Make sure you have the following installed:
     MAIL_PASSWORD=<Your Email Password>
     SMTP_HOST=smtp.gmail.com
     CORS_ORIGIN=http://localhost:5173
-    HF_TOKEN=<Hugging Face token with Inference Providers permission>
+    GEMINI_API_KEY=<Google Gemini API key>
     ```
 
     - Replace `<Your MongoDB URI>` with your MongoDB connection string.
@@ -80,19 +80,17 @@ Make sure you have the following installed:
     `specs`, and `image`; `wattage` and `socket` are optional. Categories are `CPU`,
     `GPU`, `Carte mère`, `RAM`, `Stockage`, `Alimentation`, and `Boîtier`.
 
-    ### Qwen PC analysis via Hugging Face
+    ### PC analysis with Gemini
 
-    Set `HF_TOKEN` in the ignored `back/.env` file. Use an active Hugging Face user
-    access token (normally prefixed `hf_`) with **Make calls to Inference Providers**
-    permission. The backend resolves these env files relative to its own directory,
-    regardless of the launch working directory. Never put the token in a frontend
-    environment variable or send it to the browser. The backend calls the
-    official `https://router.huggingface.co/v1/chat/completions` endpoint using
-    `Qwen/Qwen2.5-72B-Instruct:deepinfra`.
+    Set `GEMINI_API_KEY` in the ignored `back/.env` file. Keep this key in the
+    backend only; never put it in a frontend environment variable or send it to the
+    browser. The backend uses native `fetch` with the official Gemini
+    `generateContent` API and the stable `gemini-3.5-flash-lite` model. Environment files are
+    resolved relative to the backend directory, regardless of the launch directory.
 
     `POST /api/ai/pc-analysis` is authenticated, saves the user's usage, priorities,
     and budget, resolves selected components and in-stock alternatives from MongoDB,
-    and sends that product data to Qwen. The provider token stays exclusively in the
+    and sends that product data to Gemini. The API key stays exclusively in the
     backend. Model output is validated against the existing Zod response schema;
     verified socket or power-capacity conflicts are distinguished from AI-generated
     concerns that still need checking.

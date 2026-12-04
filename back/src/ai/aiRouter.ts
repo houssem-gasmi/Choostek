@@ -5,7 +5,7 @@ import { verifyToken } from "../middlewares/verifyToken.js";
 import { ChoosTekUser } from "../models/ChoosTekUser.js";
 import { ProductModel, productCategories } from "../models/Product.js";
 import { logger } from "../config/loggerSetup.js";
-import { analyzePcConfiguration, QwenAnalysisError } from "./qwenAnalysis.js";
+import { analyzePcConfiguration, GeminiAnalysisError } from "./geminiAnalysis.js";
 
 const requestSchema = z.object({
   componentIds: z.array(z.string().trim().min(1).max(100)).max(7),
@@ -107,11 +107,11 @@ aiRouter.post("/pc-analysis", verifyToken, perMinuteLimit, dailyLimit, async (re
     return res.status(200).json({
       success: true,
       status: 200,
-      message: "PC configuration analyzed by Qwen via Hugging Face.",
+      message: "PC configuration analyzed by Gemini.",
       data: analysis,
     });
   } catch (error) {
-    if (error instanceof QwenAnalysisError) {
+    if (error instanceof GeminiAnalysisError) {
       if (error.statusCode >= 500) logger.error({ statusCode: error.statusCode }, error.message);
       return res.status(error.statusCode).json({
         success: false,

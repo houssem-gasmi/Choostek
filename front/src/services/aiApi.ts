@@ -29,7 +29,7 @@ export async function analyzePcConfiguration(
   });
   const result = await response.json() as { success: boolean; message: string; data?: PcAnalysis };
   if (!response.ok || !result.success || !result.data) {
-    throw new Error(result.message || 'Impossible de générer l’analyse Qwen.');
+    throw new Error(result.message || 'Impossible de générer l’analyse Gemini.');
   }
   return result.data;
 }

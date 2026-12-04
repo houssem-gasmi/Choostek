@@ -17,10 +17,10 @@ export const pcAnalysisSchema = z.object({
 
 export type PcAnalysis = z.infer<typeof pcAnalysisSchema>;
 
-type HuggingFaceResponse = {
-  choices?: Array<{
-    message?: {
-      content?: string | Array<{ type?: string; text?: string }>;
+type GeminiResponse = {
+  candidates?: Array<{
+    content?: {
+      parts?: Array<{ text?: string }>;
     };
   }>;
 };
@@ -29,7 +29,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function getSafeProviderErrorMessage(body: string, token: string): string {
+function getSafeProviderErrorMessage(body: string, apiKey: string): string {
   let detail = body.trim();
   try {
     const parsed: unknown = JSON.parse(body);
@@ -48,19 +48,17 @@ function getSafeProviderErrorMessage(body: string, token: string): string {
 
   return detail
     .replace(/\s+/g, " ")
-    .split(token).join("[redacted]")
-    .replace(/Bearer\s+\S+/gi, "Bearer [redacted]")
-    .replace(/\bhf_[A-Za-z0-9_-]+\b/g, "[redacted]")
+    .split(apiKey).join("[redacted]")
+    .replace(/\bAIza[A-Za-z0-9_-]{20,}\b/g, "[redacted]")
     .slice(0, 300);
 }
 
-const HUGGING_FACE_CHAT_COMPLETIONS_URL = "https://router.huggingface.co/v1/chat/completions";
-const HUGGING_FACE_MODEL = "Qwen/Qwen2.5-72B-Instruct";
+const GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent";
 
-export class QwenAnalysisError extends Error {
+export class GeminiAnalysisError extends Error {
   constructor(message: string, readonly statusCode: number) {
     super(message);
-    this.name = "QwenAnalysisError";
+    this.name = "GeminiAnalysisError";
   }
 }
 
@@ -69,31 +67,33 @@ const CACHE_MAX_ENTRIES = 500;
 const analysisCache = new Map<string, { expiresAt: number; value: PcAnalysis }>();
 const inFlightAnalyses = new Map<string, Promise<PcAnalysis>>();
 
-function getHuggingFaceToken() {
-  const token = process.env.HF_TOKEN?.trim();
-  if (!token) throw new QwenAnalysisError("HF_TOKEN is not configured on the backend.", 503);
-  if (!/^hf_[A-Za-z0-9]{20,}$/.test(token)) {
-    throw new QwenAnalysisError("HF_TOKEN has an invalid or truncated format; expected a Hugging Face token beginning with hf_.", 503);
+function getGeminiApiKey() {
+  // Keep the API key server-side; never include it in logs or responses.
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) throw new GeminiAnalysisError("GEMINI_API_KEY is not configured on the backend.", 503);
+  if (!/^AIza[A-Za-z0-9_-]{20,}$/.test(apiKey)) {
+    throw new GeminiAnalysisError("GEMINI_API_KEY has an invalid or truncated format.", 503);
   }
-  return token;
+  return apiKey;
 }
 
-function parseAnalysis(response: HuggingFaceResponse): PcAnalysis {
-  const messageContent = response.choices?.[0]?.message?.content;
-  const text = typeof messageContent === "string"
-    ? messageContent.trim()
-    : messageContent?.filter((part) => part.type === "text").map((part) => part.text ?? "").join("").trim();
-  if (!text) throw new QwenAnalysisError("Qwen returned no analysis.", 502);
+function parseAnalysis(response: GeminiResponse): PcAnalysis {
+  const text = response.candidates?.[0]?.content?.parts
+    ?.map((part) => part.text ?? "")
+    .join("")
+    .trim();
+  if (!text) throw new GeminiAnalysisError("Gemini returned no analysis.", 502);
 
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch {
-    throw new QwenAnalysisError("Qwen returned an invalid analysis format.", 502);
+    throw new GeminiAnalysisError("Gemini returned an invalid analysis format.", 502);
   }
 
+  // Validate model output before returning it to the frontend.
   const validated = pcAnalysisSchema.safeParse(parsed);
-  if (!validated.success) throw new QwenAnalysisError("Qwen returned an incomplete analysis.", 502);
+  if (!validated.success) throw new GeminiAnalysisError("Gemini returned an incomplete analysis.", 502);
   return validated.data;
 }
 
@@ -120,11 +120,11 @@ function getVerifiedCompatibilityConcerns(components: ProductRecord[]): string[]
   return concerns;
 }
 
-async function requestQwenAnalysis(
+async function requestGeminiAnalysis(
   profile: PcProfileInput,
   components: ProductRecord[],
   alternatives: ProductRecord[],
-  token: string,
+  apiKey: string,
 ): Promise<PcAnalysis> {
   const totalPrice = components.reduce((total, component) => total + component.price, 0);
   const verifiedCompatibilityConcerns = getVerifiedCompatibilityConcerns(components);
@@ -156,22 +156,16 @@ async function requestQwenAnalysis(
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 30_000);
   try {
-    const response = await fetch(HUGGING_FACE_CHAT_COMPLETIONS_URL, {
+    const response = await fetch(GEMINI_API_URL, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
+        "x-goog-api-key": apiKey,
       },
       body: JSON.stringify({
-        model: HUGGING_FACE_MODEL,
-        stream: false,
-        temperature: 0.3,
-        max_tokens: 1200,
-        response_format: { type: "json_object" },
-        messages: [
-          {
-            role: "system",
-            content: [
+        systemInstruction: {
+          parts: [{
+            text: [
               "Tu es un conseiller indépendant en matériel PC. Réponds en français et analyse les besoins libres, priorités et budget de l'utilisateur ainsi que les composants réellement sélectionnés.",
               "Évalue explicitement le processeur et la carte mère, la RAM, le stockage, la carte graphique, l'alimentation, le boîtier et l'usage prévu à partir des informations présentes.",
               "Le résumé doit évaluer le coût total fourni par les données et le budget lorsqu'il est défini. Les recommandations doivent inclure des alternatives pertinentes en utilisant uniquement les produits présents dans availableAlternatives, avec leur catégorie et prix.",
@@ -181,9 +175,14 @@ async function requestQwenAnalysis(
               "Fournis les points forts, les problèmes potentiels et des améliorations concrètes adaptées au profil. Si aucun produit alternatif adéquat n'est fourni, ne fabrique pas de nom de produit.",
               "Retourne uniquement un objet JSON avec summary (chaîne) et strengths, concerns, recommendations (tableaux de chaînes), sans propriétés supplémentaires.",
             ].join(" "),
-          },
-          { role: "user", content: JSON.stringify(input) },
-        ],
+          }],
+        },
+        contents: [{ role: "user", parts: [{ text: JSON.stringify(input) }] }],
+        generationConfig: {
+          temperature: 0.3,
+          maxOutputTokens: 1200,
+          responseMimeType: "application/json",
+        },
       }),
       signal: controller.signal,
     });
@@ -193,26 +192,31 @@ async function requestQwenAnalysis(
       try {
         errorBody = await response.text();
       } catch {
-        throw new QwenAnalysisError(`Hugging Face returned HTTP ${response.status}, but its error details could not be read.`, 502);
+        throw new GeminiAnalysisError(`Gemini returned HTTP ${response.status}, but its error details could not be read.`, 502);
       }
-      const providerMessage = getSafeProviderErrorMessage(errorBody, token);
-      if (response.status === 401) throw new QwenAnalysisError("Hugging Face rejected HF_TOKEN. The token is invalid, expired, or revoked.", 503);
-      if (response.status === 403) throw new QwenAnalysisError("Hugging Face authenticated HF_TOKEN but denied permission for Inference Providers or access to the Qwen model.", 503);
-      if (response.status === 404) throw new QwenAnalysisError("The selected Qwen model or inference provider is not available.", 503);
-      if (response.status === 429) throw new QwenAnalysisError("Hugging Face rate or usage limit was reached. Please try again later.", 429);
-      if (response.status === 402) throw new QwenAnalysisError("Les crédits Hugging Face Inference Providers sont épuisés ou indisponibles pour ce compte. Ajoutez des crédits prépayés ou souscrivez à PRO.", 402);
-      if (response.status >= 500) throw new QwenAnalysisError("Hugging Face Inference Providers is temporarily unavailable. Please try again later.", 503);
-      throw new QwenAnalysisError(
-        `Hugging Face rejected the analysis request (HTTP ${response.status})${providerMessage ? `: ${providerMessage}` : "."}`,
+      const providerMessage = getSafeProviderErrorMessage(errorBody, apiKey);
+      if (response.status === 400 || response.status === 401) {
+        throw new GeminiAnalysisError(`Gemini rejected GEMINI_API_KEY or the request (HTTP ${response.status})${providerMessage ? `: ${providerMessage}` : "."}`, 502);
+      }
+      if (response.status === 403) {
+        throw new GeminiAnalysisError(`Gemini denied API key access or permission (HTTP 403)${providerMessage ? `: ${providerMessage}` : "."}`, 503);
+      }
+      if (response.status === 404) throw new GeminiAnalysisError("The Gemini model or Generative Language API endpoint was not found.", 503);
+      if (response.status === 429) {
+        throw new GeminiAnalysisError(`Gemini quota or rate limit was reached (HTTP 429)${providerMessage ? `: ${providerMessage}` : "."}`, 429);
+      }
+      if (response.status >= 500) throw new GeminiAnalysisError("Gemini is temporarily unavailable. Please try again later.", 503);
+      throw new GeminiAnalysisError(
+        `Gemini rejected the analysis request (HTTP ${response.status})${providerMessage ? `: ${providerMessage}` : "."}`,
         502,
       );
     }
 
-    let result: HuggingFaceResponse;
+    let result: GeminiResponse;
     try {
-      result = await response.json() as HuggingFaceResponse;
+      result = await response.json() as GeminiResponse;
     } catch {
-      throw new QwenAnalysisError("Hugging Face returned an unreadable response.", 502);
+      throw new GeminiAnalysisError("Gemini returned an unreadable response.", 502);
     }
     const analysis = parseAnalysis(result);
     const generatedConcerns = analysis.concerns
@@ -223,11 +227,11 @@ async function requestQwenAnalysis(
       concerns: [...verifiedCompatibilityConcerns, ...generatedConcerns].slice(0, 8),
     };
   } catch (error) {
-    if (error instanceof QwenAnalysisError) throw error;
+    if (error instanceof GeminiAnalysisError) throw error;
     if (error instanceof Error && error.name === "AbortError") {
-      throw new QwenAnalysisError("Hugging Face analysis timed out. Please try again.", 504);
+      throw new GeminiAnalysisError("Gemini analysis timed out. Please try again.", 504);
     }
-    throw new QwenAnalysisError("Could not reach Hugging Face Inference Providers. Please try again.", 502);
+    throw new GeminiAnalysisError("Could not reach Gemini. Please try again.", 502);
   } finally {
     clearTimeout(timeout);
   }
@@ -238,9 +242,9 @@ export async function analyzePcConfiguration(
   components: ProductRecord[],
   alternatives: ProductRecord[] = [],
 ): Promise<PcAnalysis> {
-  const token = getHuggingFaceToken();
+  const apiKey = getGeminiApiKey();
   const cacheKey = createHash("sha256")
-    .update(JSON.stringify({ model: HUGGING_FACE_MODEL, profile, components, alternatives }))
+    .update(JSON.stringify({ profile, components, alternatives }))
     .digest("hex");
   const cached = analysisCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) return cached.value;
@@ -249,7 +253,7 @@ export async function analyzePcConfiguration(
   const inFlight = inFlightAnalyses.get(cacheKey);
   if (inFlight) return inFlight;
 
-  const request = requestQwenAnalysis(profile, components, alternatives, token)
+  const request = requestGeminiAnalysis(profile, components, alternatives, apiKey)
     .then((value) => {
       if (analysisCache.size >= CACHE_MAX_ENTRIES) {
         const oldestKey = analysisCache.keys().next().value;
