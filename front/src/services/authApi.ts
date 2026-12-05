@@ -1,3 +1,5 @@
+import { API_URL } from './apiConfig';
+
 type AuthPayload = {
   email: string;
   password: string;
@@ -32,8 +34,6 @@ type AuthResponse = {
     expiresInSeconds?: number;
   };
 };
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
 // Send credential requests with cookies enabled so the backend can set the HTTP-only session.
 async function request(path: string, payload: AuthPayload | RegistrationPayload | LoginOtpPayload): Promise<AuthResponse> {

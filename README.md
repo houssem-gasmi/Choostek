@@ -200,9 +200,10 @@ npm run dev
 ```
 
 The default API base URL is `http://localhost:5000/api`. To use another backend URL, define
-`VITE_API_URL` in the frontend's local environment (for example
-`http://localhost:5000/api`). Frontend environment variables are public; do not put secrets
-there.
+`VITE_API_URL` in the frontend environment (for example `https://<backend-service>/api` in
+Render). The frontend normalizes this value so the `/api` prefix appears exactly once.
+Set the variable on the Render frontend service and redeploy so it is included in the build.
+Frontend environment variables are public; do not put secrets there.
 
 Build the frontend:
 

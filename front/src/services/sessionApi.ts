@@ -1,3 +1,5 @@
+import { API_URL } from './apiConfig';
+
 type CurrentUser = {
   firstName: string;
   lastName: string;
@@ -9,8 +11,6 @@ type CurrentUser = {
   pcPriorities?: string;
   pcBudget?: number | null;
 };
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
 // A 401 means the visitor is signed out; other unsuccessful responses are real errors.
 export async function getCurrentUser(): Promise<CurrentUser | null> {
