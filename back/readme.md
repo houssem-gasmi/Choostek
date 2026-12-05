@@ -53,11 +53,13 @@ Make sure you have the following installed:
     MAILJET_API_KEY=<Your Mailjet API key>
     MAILJET_API_SECRET=<Your Mailjet API secret>
     EMAIL_FROM=ChoosTek <houssemgasmi693@gmail.com>
+    FRONTEND_URL=http://localhost:5173
     CORS_ORIGIN=http://localhost:5173
     GEMINI_API_KEY=<Google Gemini API key>
     ```
 
     - Keep the existing local database name to continue using its data. In production, set `MONGODB_URI` to your Atlas connection string in Render's Environment settings.
+    - Set `FRONTEND_URL` to `https://choostek-frontend.onrender.com` in Render so password-reset emails link to the deployed frontend. Production rejects localhost and non-HTTPS reset URLs.
     - Configure `MAILJET_API_KEY`, `MAILJET_API_SECRET`, and `EMAIL_FROM` locally and in the backend service's Render Environment settings. The sender address must be validated and active in Mailjet.
     - Email delivery uses Mailjet's HTTPS API, so it does not rely on outbound SMTP ports blocked on Render Free.
     - Login requires a six-digit email verification code; codes expire after 10 minutes and allow up to five attempts.

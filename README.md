@@ -172,7 +172,9 @@ Keep `.env` out of Git and never put database credentials or `GEMINI_API_KEY` in
 configuration. The backend loads `.env.local` and `.env` relative to the `back` directory.
 Locally, use `MONGODB_URI` for the same database name as your existing local data; otherwise
 the development fallback is `mongodb://127.0.0.1:27017/choostek`. In production, set
-`MONGODB_URI` (Atlas connection string) and `NODE_ENV=production` in the hosting environment.
+`MONGODB_URI` (Atlas connection string), `FRONTEND_URL=https://choostek-frontend.onrender.com`,
+and `NODE_ENV=production` in the hosting environment. `FRONTEND_URL` must be the deployed
+frontend's HTTPS origin so reset emails do not point to localhost.
 Startup connects to MongoDB
 and inserts any missing demonstration catalogue records without replacing existing
 product details. Known seed records are marked as demo data in the API response.
