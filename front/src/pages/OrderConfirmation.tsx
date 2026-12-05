@@ -8,19 +8,20 @@ import { useApp } from '../store/AppContext';
 export function OrderConfirmation() {
   const { orderId = '' } = useParams();
   const location = useLocation();
-  const { user, authLoading } = useApp();
+  const { user, authLoading, authError } = useApp();
   const initialOrder = (location.state as { order?: Order } | null)?.order;
   const [order, setOrder] = useState<Order | null>(initialOrder ?? null);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (!user || order) return;
+    if (!user || authError || order) return;
     getOrder(orderId).then(setOrder).catch((requestError: unknown) => {
       setError(requestError instanceof Error ? requestError.message : 'Impossible de charger la commande.');
     });
-  }, [user?.email, orderId, order]);
+  }, [user?.email, authError, orderId, order]);
 
   if (authLoading) return <section className="container page"><p>Vérification de la session...</p></section>;
+  if (authError) return <section className="container page"><p role="alert">La session ne peut pas être vérifiée pour le moment. Réessayez avec le bouton ci-dessus.</p></section>;
   if (!user) return <Navigate to="/connexion" replace state={{ returnTo: location.pathname }} />;
   if (error) return <section className="container page"><div className="empty"><h1>Commande introuvable</h1><p>{error}</p><Link to="/dashboard" className="button">Voir mes commandes</Link></div></section>;
   if (!order) return <section className="container page"><p>Chargement de la commande...</p></section>;

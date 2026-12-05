@@ -43,7 +43,7 @@ const emptyProduct: ProductInput = {
 };
 
 export function Admin() {
-  const { user, authLoading, products, productsError, refreshProducts } = useApp();
+  const { user, authLoading, authError, products, productsError, refreshProducts } = useApp();
   const location = useLocation();
   const canAccessAdmin = user?.role === 'DigitalTeam';
   const [summary, setSummary] = useState<AdminSummary | null>(null);
@@ -71,7 +71,7 @@ export function Admin() {
   }, []);
 
   useEffect(() => {
-    if (!canAccessAdmin) return;
+    if (!canAccessAdmin || authError) return;
     let active = true;
     setLoading(true);
     refreshAdminData()
@@ -80,9 +80,10 @@ export function Admin() {
       })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [canAccessAdmin, refreshAdminData]);
+  }, [authError, canAccessAdmin, refreshAdminData]);
 
   if (authLoading) return <section className="container page"><p>Vérification de la session...</p></section>;
+  if (authError) return <section className="container page"><p role="alert">La session ne peut pas être vérifiée pour le moment. Réessayez avec le bouton ci-dessus.</p></section>;
   if (!user) return <Navigate to="/connexion" replace state={{ returnTo: location.pathname }} />;
   if (!canAccessAdmin) return <Navigate to="/dashboard" replace />;
 

@@ -14,12 +14,14 @@ type ContextValue = {
   refreshProducts: () => Promise<Product[]>;
   user: CurrentUser | null;
   authLoading: boolean;
+  authError: string | null;
   addToCart: (product: Product) => void;
   removeFromCart: (id: string) => void;
   updateQuantity: (id: string, quantity: number) => void;
   selectComponent: (product: Product) => void;
   clearBuild: () => void;
   refreshUser: () => Promise<CurrentUser>;
+  retrySession: () => Promise<void>;
   signOut: () => Promise<void>;
   total: number;
 };
@@ -76,44 +78,48 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [productsError, setProductsError] = useState<string | null>(null);
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [cartReady, setCartReady] = useState(false);
   const [cartStorageKey, setCartStorageKey] = useState(GUEST_CART_KEY);
   const authRequestVersion = useRef(0);
   const userRef = useRef<CurrentUser | null>(null);
   useEffect(() => {
-    // Ignore stale session responses if a sign-in or sign-out happens during startup.
-    const requestVersion = ++authRequestVersion.current;
-    Promise.allSettled([getProducts(), getCurrentUser()]).then(([catalogResult, userResult]) => {
-      const isCurrentSessionRequest = requestVersion === authRequestVersion.current;
-      if (isCurrentSessionRequest) {
-        const currentUser = userResult.status === 'fulfilled' ? userResult.value : null;
-        if (userResult.status === 'rejected') {
-          console.error('Could not restore the user session:', userResult.reason);
-        }
-        userRef.current = currentUser;
-        setUser(currentUser);
-        setAuthLoading(false);
-      }
-
-      if (catalogResult.status === 'rejected') {
-        console.error('Could not load products from MongoDB:', catalogResult.reason);
-        setProductsError(catalogResult.reason instanceof Error ? catalogResult.reason.message : 'Impossible de charger le catalogue.');
-        setProductsLoading(false);
-        return;
-      }
-
-      const catalog = catalogResult.value;
+    getProducts().then((catalog) => {
       setProducts(catalog);
       setProductsLoading(false);
-      const activeUser = isCurrentSessionRequest
-        ? userResult.status === 'fulfilled' ? userResult.value : null
-        : userRef.current;
-      const storageKey = activeUser ? getUserCartKey(activeUser.email) : GUEST_CART_KEY;
-      setCart(readCart(storageKey, catalog));
-      setCartStorageKey(storageKey);
-      setCartReady(true);
+    }).catch((error: unknown) => {
+      console.error('Could not load products from MongoDB:', error);
+      setProductsError(error instanceof Error ? error.message : 'Impossible de charger le catalogue.');
+      setProductsLoading(false);
     });
   }, []);
+  useEffect(() => {
+    let active = true;
+    // Ignore stale session responses if a sign-in or sign-out happens during startup.
+    const requestVersion = ++authRequestVersion.current;
+    getCurrentUser().then((currentUser) => {
+      if (!active || requestVersion !== authRequestVersion.current) return;
+      userRef.current = currentUser;
+      setUser(currentUser);
+      setAuthError(null);
+    }).catch((error: unknown) => {
+      if (!active || requestVersion !== authRequestVersion.current) return;
+      console.error('Could not restore the user session:', error);
+      userRef.current = null;
+      setUser(null);
+      setAuthError(error instanceof Error ? error.message : 'Impossible de vérifier la session.');
+    }).finally(() => {
+      if (active && requestVersion === authRequestVersion.current) setAuthLoading(false);
+    });
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    if (authLoading || productsLoading || productsError || cartReady) return;
+    const storageKey = user ? getUserCartKey(user.email) : GUEST_CART_KEY;
+    setCart(readCart(storageKey, products));
+    setCartStorageKey(storageKey);
+    setCartReady(true);
+  }, [authLoading, cartReady, products, productsError, productsLoading, user]);
   useEffect(() => {
     if (cartReady) saveCart(cartStorageKey, cart);
   }, [cart, cartReady, cartStorageKey]);
@@ -139,29 +145,76 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const total = useMemo(() => cart.reduce((sum, line) => sum + line.product.price * line.quantity, 0), [cart]);
   const refreshUser = async () => {
     const requestVersion = ++authRequestVersion.current;
-    const currentUser = await getCurrentUser();
-    if (!currentUser) throw new Error('La session utilisateur n’a pas pu être établie.');
-    if (requestVersion !== authRequestVersion.current) return currentUser;
-    const storageKey = getUserCartKey(currentUser.email);
-    // Wait until the catalogue is available before rebuilding persisted cart lines.
-    if (productsLoading || productsError) {
-      setCart([]);
-      setCartReady(false);
-    } else {
-      const accountCart = readCart(storageKey, products);
-      const guestCart = readCart(GUEST_CART_KEY, products);
-      const combinedCart = mergeCarts(accountCart, guestCart);
-      saveCart(storageKey, combinedCart);
-      localStorage.removeItem(GUEST_CART_KEY);
-      setCart(combinedCart);
-      setCartReady(true);
+    setAuthLoading(true);
+    setAuthError(null);
+    try {
+      const currentUser = await getCurrentUser({ force: true });
+      if (!currentUser) throw new Error('La session utilisateur n’a pas pu être établie.');
+      if (requestVersion !== authRequestVersion.current) return currentUser;
+      const storageKey = getUserCartKey(currentUser.email);
+      // Wait until the catalogue is available before rebuilding persisted cart lines.
+      if (productsLoading || productsError) {
+        setCart([]);
+        setCartReady(false);
+      } else {
+        const accountCart = readCart(storageKey, products);
+        const guestCart = readCart(GUEST_CART_KEY, products);
+        const combinedCart = mergeCarts(accountCart, guestCart);
+        saveCart(storageKey, combinedCart);
+        localStorage.removeItem(GUEST_CART_KEY);
+        setCart(combinedCart);
+        setCartReady(true);
+      }
+      if (!productsLoading && !productsError) setCartStorageKey(storageKey);
+      setBuild({});
+      userRef.current = currentUser;
+      setUser(currentUser);
+      setAuthError(null);
+      setAuthLoading(false);
+      return currentUser;
+    } catch (error) {
+      if (requestVersion === authRequestVersion.current) {
+        setAuthError(error instanceof Error ? error.message : 'Impossible de vérifier la session.');
+        setAuthLoading(false);
+      }
+      throw error;
     }
-    if (!productsLoading && !productsError) setCartStorageKey(storageKey);
-    setBuild({});
-    userRef.current = currentUser;
-    setUser(currentUser);
-    setAuthLoading(false);
-    return currentUser;
+  };
+  const retrySession = async () => {
+    const requestVersion = ++authRequestVersion.current;
+    setAuthLoading(true);
+    setAuthError(null);
+    try {
+      const currentUser = await getCurrentUser({ force: true });
+      if (requestVersion !== authRequestVersion.current) return;
+      const storageKey = currentUser ? getUserCartKey(currentUser.email) : GUEST_CART_KEY;
+      if (productsLoading || productsError) {
+        setCart([]);
+        setCartReady(false);
+      } else if (currentUser) {
+        const accountCart = readCart(storageKey, products);
+        const guestCart = readCart(GUEST_CART_KEY, products);
+        const combinedCart = mergeCarts(accountCart, guestCart);
+        saveCart(storageKey, combinedCart);
+        localStorage.removeItem(GUEST_CART_KEY);
+        setCart(combinedCart);
+        setCartReady(true);
+      } else {
+        setCart(readCart(GUEST_CART_KEY, products));
+        setCartReady(true);
+      }
+      if (!productsLoading && !productsError) setCartStorageKey(storageKey);
+      setBuild({});
+      userRef.current = currentUser;
+      setUser(currentUser);
+    } catch (error) {
+      if (requestVersion === authRequestVersion.current) {
+        console.error('Could not restore the user session:', error);
+        setAuthError(error instanceof Error ? error.message : 'Impossible de vérifier la session.');
+      }
+    } finally {
+      if (requestVersion === authRequestVersion.current) setAuthLoading(false);
+    }
   };
   const refreshProducts = async () => {
     setProductsLoading(true);
@@ -186,8 +239,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setCartReady(!productsLoading && !productsError);
     setBuild({});
     setUser(null);
+    setAuthError(null);
     setAuthLoading(false);
   };
-  return <Context.Provider value={{ cart, build, products, productsLoading, productsError, refreshProducts, user, authLoading, addToCart, removeFromCart, updateQuantity, selectComponent, clearBuild: () => setBuild({}), refreshUser, signOut, total }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ cart, build, products, productsLoading, productsError, refreshProducts, user, authLoading, authError, addToCart, removeFromCart, updateQuantity, selectComponent, clearBuild: () => setBuild({}), refreshUser, retrySession, signOut, total }}>{children}</Context.Provider>;
 }
 export const useApp = () => { const context = useContext(Context); if (!context) throw new Error('useApp doit être utilisé dans AppProvider'); return context; };

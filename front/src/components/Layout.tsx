@@ -6,13 +6,13 @@ import { BrandLogo } from './BrandLogo';
 
 // Shared shell for navigation, responsive menu, cart badge, and footer.
 export function Layout() {
-  const { cart, user, authLoading, signOut } = useApp(); const [open, setOpen] = useState(false); const [authError, setAuthError] = useState('');
+  const { cart, user, authLoading, authError: sessionError, retrySession, signOut } = useApp(); const [open, setOpen] = useState(false); const [logoutError, setLogoutError] = useState('');
   const handleSignOut = async () => {
-    setAuthError('');
+    setLogoutError('');
     try {
       await signOut();
     } catch (error) {
-      setAuthError(error instanceof Error ? error.message : 'Impossible de fermer la session.');
+      setLogoutError(error instanceof Error ? error.message : 'Impossible de fermer la session.');
     }
   };
   const links = [
@@ -38,7 +38,8 @@ export function Layout() {
         </div>
       </div>
     </header>
-    {authError && <p className="auth-error" role="alert">{authError}</p>}
+    {sessionError && <p className="auth-error" role="alert">{sessionError} <button type="button" disabled={authLoading} onClick={() => void retrySession()}>Réessayer</button></p>}
+    {logoutError && <p className="auth-error" role="alert">{logoutError}</p>}
     <main><Outlet /></main>
     <footer>
       <div className="container footer-grid">

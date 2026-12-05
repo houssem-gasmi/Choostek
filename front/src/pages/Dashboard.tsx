@@ -16,20 +16,24 @@ const orderStatusLabels: Record<Order['status'], string> = {
 
 // Show the signed-in user's account overview and link back to the PC Builder.
 export function Dashboard() {
-  const { user, authLoading } = useApp();
+  const { user, authLoading, authError } = useApp();
   const location = useLocation();
   const [orders, setOrders] = useState<Order[]>([]);
   const [ordersError, setOrdersError] = useState('');
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || authError) return;
     getMyOrders().then(setOrders).catch((requestError: unknown) => {
       setOrdersError(requestError instanceof Error ? requestError.message : 'Impossible de charger vos commandes.');
     });
-  }, [user?.email]);
+  }, [user?.email, authError]);
 
   if (authLoading) {
     return <section className="container page"><p>Vérification de la session...</p></section>;
+  }
+
+  if (authError) {
+    return <section className="container page"><p role="alert">La session ne peut pas être vérifiée pour le moment. Réessayez avec le bouton ci-dessus.</p></section>;
   }
 
   if (!user) {

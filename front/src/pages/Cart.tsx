@@ -6,7 +6,7 @@ import { createOrder } from '../services/orderApi';
 import { ProductImage } from '../components/ProductImage';
 
 export function Cart() {
-  const { cart, total, updateQuantity, removeFromCart, user, authLoading } = useApp();
+  const { cart, total, updateQuantity, removeFromCart, user, authLoading, authError, retrySession } = useApp();
   const navigate = useNavigate();
   const [delivery, setDelivery] = useState({ address: '', city: '', postalCode: '', phoneNumber: '' });
   const [checkoutError, setCheckoutError] = useState('');
@@ -19,7 +19,7 @@ export function Cart() {
 
   const handleCheckout = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!user || cart.length === 0) return;
+    if (!user || authError || cart.length === 0) return;
     setCheckoutError('');
     setCheckoutLoading(true);
     try {
@@ -37,6 +37,10 @@ export function Cart() {
   };
 
   const continueToCheckout = () => {
+    if (authError) {
+      void retrySession();
+      return;
+    }
     if (!user) navigate('/connexion', { state: { returnTo: '/panier' } });
   };
 
@@ -69,8 +73,8 @@ export function Cart() {
             <label>Téléphone de livraison<input type="tel" value={delivery.phoneNumber} onChange={(event) => setDelivery({ ...delivery, phoneNumber: event.target.value })} required minLength={6} maxLength={40} autoComplete="tel" /></label>
             <p className="checkout-payment-note">Paiement à la livraison. Le montant sera réglé au livreur.</p>
             {checkoutError && <p className="auth-error" role="alert">{checkoutError}</p>}
-            <button className="button wide" disabled={checkoutLoading || authLoading}>{checkoutLoading ? 'Enregistrement...' : 'Confirmer la commande'}</button>
-          </form> : <button className="button wide" disabled={authLoading} onClick={continueToCheckout}>{authLoading ? 'Vérification de la session...' : 'Se connecter pour commander'} <ArrowRight size={16} /></button>}
+            <button className="button wide" disabled={checkoutLoading || authLoading || Boolean(authError)}>{checkoutLoading ? 'Enregistrement...' : 'Confirmer la commande'}</button>
+          </form> : <button className="button wide" disabled={authLoading} onClick={continueToCheckout}>{authLoading ? 'Vérification de la session...' : authError ? 'Réessayer la session' : 'Se connecter pour commander'} <ArrowRight size={16} /></button>}
         </aside>
       </div>
     </>}
