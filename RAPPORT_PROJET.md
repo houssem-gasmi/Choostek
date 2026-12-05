@@ -49,7 +49,7 @@ API Express (Node.js, TypeScript, ESM)
   ├─ services (amorçage du compte admin, catalogue initial, email)
   └─ client HTTP natif vers Qwen
           ├─ MongoDB
-          ├─ Gmail SMTP via Nodemailer
+          ├─ Mailjet Send API v3.1 over HTTPS
           └─ Qwen Model Studio (endpoint Singapore)
 ```
 
@@ -110,7 +110,7 @@ Les manifestes ne déclarent pas de version minimale/maximale de Node.js ni de f
 - `jsonwebtoken`, `bcrypt`, `cookie-parser`, `cors`, `helmet`, `express-rate-limit`.
 - `zod` et `validator` pour une partie de la validation.
 - `pino` / `pino-pretty` et Morgan pour les logs.
-- Nodemailer pour l’envoi de courriels.
+- `fetch` natif vers Mailjet Send API v3.1 pour l’envoi de courriels.
 - TypeScript, `ts-node` et Nodemon pour développement/exécution.
 
 Plusieurs dépendances du manifeste backend, notamment `bcryptjs`, `express-async-handler`, `moment`, `moment-timezone`, `node-cron` et `mongo`, n’ont pas été retrouvées dans les imports de `back/src` lors d’une recherche statique. Cela ne prouve pas qu’elles ne servent dans aucun script externe; leur utilité mérite une vérification avant toute suppression.
@@ -119,7 +119,7 @@ Plusieurs dépendances du manifeste backend, notamment `bcryptjs`, `express-asyn
 
 - **MongoDB** : stockage des comptes, produits, profils et jetons de réinitialisation.
 - **Qwen Model Studio** : endpoint compatible OpenAI hébergé dans la région Singapore. L’appel est construit avec `fetch` dans [qwenAnalysis.ts](back/src/ai/qwenAnalysis.ts); la clé reste côté backend.
-- **Gmail** via Nodemailer : courriel de bienvenue et lien de réinitialisation dans [mailingService.ts](back/src/services/mailingService.ts).
+- **Mailjet** via REST API v3.1 sur HTTPS : courriels de vérification, connexion et réinitialisation dans [mailingService.ts](back/src/services/mailingService.ts).
 - **Unsplash** : URLs d’images initiales codées dans [seedProducts.ts](back/src/services/seedProducts.ts).
 - **Google Fonts** : Inter et JetBrains Mono importées dans [styles.css](front/src/styles.css).
 
@@ -194,7 +194,7 @@ La plupart des contrôleurs renvoient un objet JSON avec `success`, `status`, `m
 
 - Le middleware `uploadImage.ts` et le modèle `registerTokenSchema.ts` ne sont pas référencés par les routeurs ou services consultés; leur rôle paraît non raccordé au parcours courant.
 - Le README backend décrit une installation à la racine, mais les manifestes npm sont séparés dans `front/` et `back/`; aucun `package.json` racine n’a été trouvé. Le mode opératoire de lancement doit donc être clarifié.
-- `SMTP_HOST` figure dans l’exemple de configuration mais le transporteur utilise `service: "gmail"` et les identifiants `MAIL_USER` / `MAIL_PASSWORD`; le champ `SMTP_HOST` n’est pas consommé par le code actuel.
+- L’envoi des emails transactionnels utilise Mailjet Send API v3.1 via HTTPS, avec `MAILJET_API_KEY`, `MAILJET_API_SECRET` et `EMAIL_FROM`; aucun transport SMTP n’est utilisé.
 - Les fichiers `front/vite.config.js` et `front/vite.config.d.ts` existent à côté de `vite.config.ts`; leur statut généré ou leur nécessité n’a pas été établi.
 
 ## 6. Installation et exécution
@@ -203,7 +203,7 @@ La plupart des contrôleurs renvoient un objet JSON avec `success`, `status`, `m
 
 - Node.js et npm.
 - MongoDB accessible avec une base `choostek`.
-- Pour l’email : compte/identifiants utilisables par le transport Gmail configuré.
+- Pour l’email : clés API Mailjet et adresse d’expéditeur validée/active.
 - Pour l’analyse : clé Qwen Singapore, URL compatible, modèle disponible et confirmation explicite de la politique « Free Quota Only ».
 
 Les versions de Node.js/npm compatibles ne sont pas fixées par `engines`, `.nvmrc` ou un fichier équivalent identifié.
@@ -263,7 +263,7 @@ Le frontend utilise `VITE_API_URL` si elle est définie, sinon `http://localhost
 
 - `front`: `npm run build` **réussi** — TypeScript/Vite ont produit le bundle de production.
 - `back`: `npm run build` **réussi** — `tsc` s’est terminé sans erreur.
-- Aucun démarrage avec MongoDB, SMTP ou Qwen n’a été réalisé; les intégrations externes et les parcours d’exécution réels restent donc non vérifiés.
+- Aucun email réel n’a été envoyé via Mailjet; la livraison et les parcours d’exécution réels de cette intégration restent non vérifiés.
 
 ### Problèmes et risques constatables
 
@@ -298,7 +298,7 @@ Le frontend utilise `VITE_API_URL` si elle est définie, sinon `http://localhost
 ## Éléments non vérifiés
 
 - Le contenu des fichiers `.env` et `.env.local`, ainsi que les secrets ou valeurs d’exploitation qu’ils contiennent.
-- L’accès réel à MongoDB, aux identifiants Gmail et au compte/modèle Qwen.
+- L’accès réel à MongoDB, à Mailjet et au compte/modèle Qwen.
 - La disponibilité commerciale des produits, l’exactitude des spécifications/prix et les garanties annoncées dans l’interface.
 - Le fonctionnement visuel dans un navigateur, l’expérience responsive réelle et les intégrations avec un éventuel déploiement hébergé.
 - L’éventuelle utilisation des middlewares/modèles non référencés par des scripts, outils externes ou fichiers hors du code applicatif examiné.

@@ -66,50 +66,64 @@ export const buildVerificationEmail = ({
 </html>`;
 
 export const sendMail = async (subject: string, body: string, email: string) => {
-  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const apiKey = process.env.MAILJET_API_KEY?.trim();
+  const secretKey = process.env.MAILJET_API_SECRET?.trim();
   const from = process.env.EMAIL_FROM?.trim();
-  const missingEnvironmentVariables = [];
 
-  if (!apiKey) missingEnvironmentVariables.push("RESEND_API_KEY");
-  if (!from) missingEnvironmentVariables.push("EMAIL_FROM");
-  if (missingEnvironmentVariables.length > 0) {
+  if (!apiKey || !secretKey || !from) {
+    const missingEnvironmentVariables = [];
+    if (!apiKey) missingEnvironmentVariables.push("MAILJET_API_KEY");
+    if (!secretKey) missingEnvironmentVariables.push("MAILJET_API_SECRET");
+    if (!from) missingEnvironmentVariables.push("EMAIL_FROM");
     logger.error(
       { missingEnvironmentVariables },
-      "Resend email configuration is incomplete.",
+      "Mailjet email configuration is incomplete.",
     );
     throw new Error("Email delivery configuration is incomplete.");
   }
 
+  const senderMatch = /^(.*?)\s*<([^<>]+)>$/.exec(from);
+  const sender = senderMatch
+    ? {
+        name: senderMatch[1].trim() || "ChoosTek",
+        email: senderMatch[2].trim(),
+      }
+    : { name: "ChoosTek", email: from };
+
   let response: Response;
   try {
-    response = await fetch("https://api.resend.com/emails", {
+    response = await fetch("https://api.mailjet.com/v3.1/send", {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${apiKey}`,
+        Authorization: `Basic ${Buffer.from(`${apiKey}:${secretKey}`).toString("base64")}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        from,
-        to: [email],
-        subject,
-        html: body,
+        Messages: [
+          {
+            From: { Email: sender.email, Name: sender.name },
+            To: [{ Email: email }],
+            Subject: subject,
+            HTMLPart: body,
+          },
+        ],
       }),
       signal: AbortSignal.timeout(15_000),
     });
   } catch (error) {
     logger.error(
       { errorName: error instanceof Error ? error.name : typeof error },
-      "Resend Email API request failed before receiving a response.",
+      "Mailjet Email API request failed before receiving a response.",
     );
-    throw new Error("Resend Email API request failed.");
+    throw new Error("Mailjet Email API request failed.");
   }
 
   if (!response.ok) {
     logger.error(
       { status: response.status },
-      "Resend rejected the email request.",
+      "Mailjet rejected the email request.",
     );
-    throw new Error("Resend rejected the email request.");
+    throw new Error("Mailjet rejected the email request.");
   }
 
   let result: unknown;
@@ -121,24 +135,57 @@ export const sendMail = async (subject: string, body: string, email: string) => 
         status: response.status,
         errorName: error instanceof Error ? error.name : typeof error,
       },
-      "Resend returned an unreadable success response.",
+      "Mailjet returned an unreadable success response.",
     );
-    throw new Error("Resend returned an invalid response.");
+    throw new Error("Mailjet returned an invalid response.");
   }
 
   if (
     typeof result !== "object" ||
     result === null ||
-    !("id" in result) ||
-    typeof result.id !== "string"
+    !("Messages" in result) ||
+    !Array.isArray(result.Messages) ||
+    result.Messages.length === 0
   ) {
     logger.error(
       { status: response.status },
-      "Resend returned a success response without an email ID.",
+      "Mailjet returned a success response without message details.",
     );
-    throw new Error("Resend returned an invalid response.");
+    throw new Error("Mailjet returned an invalid response.");
   }
 
-  logger.info({ status: response.status }, "Email accepted by Resend.");
-  return result.id;
+  const message = result.Messages[0];
+  if (
+    typeof message !== "object" ||
+    message === null ||
+    !("Status" in message) ||
+    message.Status !== "success" ||
+    !("To" in message) ||
+    !Array.isArray(message.To) ||
+    message.To.length === 0
+  ) {
+    logger.error(
+      { status: response.status },
+      "Mailjet did not accept the email message.",
+    );
+    throw new Error("Mailjet did not accept the email message.");
+  }
+
+  const recipientResult = message.To[0];
+  if (
+    typeof recipientResult !== "object" ||
+    recipientResult === null ||
+    !("MessageID" in recipientResult) ||
+    (typeof recipientResult.MessageID !== "string" &&
+      typeof recipientResult.MessageID !== "number")
+  ) {
+    logger.error(
+      { status: response.status },
+      "Mailjet returned a success response without a message ID.",
+    );
+    throw new Error("Mailjet returned an invalid response.");
+  }
+
+  logger.info({ status: response.status }, "Email accepted by Mailjet.");
+  return String(recipientResult.MessageID);
 };

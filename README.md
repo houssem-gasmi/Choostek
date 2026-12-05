@@ -140,7 +140,7 @@ Some account-management endpoints are role-protected. See
 - Node.js 20 or newer.
 - MongoDB, local or hosted.
 - A Gemini API key for PC analysis.
-- Gmail SMTP credentials if password-reset and welcome emails are required.
+- Mailjet API credentials and a validated sender for verification and password-reset emails.
 
 ## Local setup
 
@@ -164,8 +164,9 @@ Fill in the backend `.env` file:
 | `PORT` | No | API port; defaults to `5000` |
 | `CORS_ORIGIN` | No | Comma-separated allowed browser origins |
 | `FRONTEND_URL` | For reset links | Frontend origin used in password-reset emails |
-| `MAIL_USER` | For login OTP and email | Gmail sender account |
-| `MAIL_PASSWORD` | For login OTP and email | Gmail app password |
+| `MAILJET_API_KEY` | For email delivery | Mailjet API key; backend only |
+| `MAILJET_API_SECRET` | For email delivery | Mailjet API secret; backend only |
+| `EMAIL_FROM` | For email delivery | Validated Mailjet sender address |
 
 Keep `.env` out of Git and never put database credentials or `GEMINI_API_KEY` in frontend
 configuration. The backend loads `.env.local` and `.env` relative to the `back` directory.

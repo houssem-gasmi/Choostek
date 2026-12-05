@@ -6,7 +6,7 @@ ChoosTek API provides authentication, account management, and password reset ser
 - **Backend**: Node.js, Express.js
 - **Database**: MongoDB
 - **Authentication**: JWT (JSON Web Tokens)
-- **Email Service**: SMTP (Gmail integration for sending reset password links)
+- **Email Service**: Mailjet transactional email API over HTTPS
 - **Error Handling**: Centralized error handler to capture and manage errors.
 - **Rate Limiting**: Custom rate limiter to prevent brute force attacks.
 ## Getting Started
@@ -50,14 +50,16 @@ Make sure you have the following installed:
     MONGODB_URI=mongodb://127.0.0.1:27017/choostek
     PORT=5000
     JWT_SECRET=<Your JWT Secret Key>
-    RESEND_API_KEY=<Your Resend API key>
-    EMAIL_FROM=ChoosTek <no-reply@your-verified-domain.com>
+    MAILJET_API_KEY=<Your Mailjet API key>
+    MAILJET_API_SECRET=<Your Mailjet API secret>
+    EMAIL_FROM=ChoosTek <houssemgasmi693@gmail.com>
     CORS_ORIGIN=http://localhost:5173
     GEMINI_API_KEY=<Google Gemini API key>
     ```
 
     - Keep the existing local database name to continue using its data. In production, set `MONGODB_URI` to your Atlas connection string in Render's Environment settings.
-    - Configure `RESEND_API_KEY` and `EMAIL_FROM` locally and in the backend service's Render Environment settings. `EMAIL_FROM` must use a sending domain verified in Resend.
+    - Configure `MAILJET_API_KEY`, `MAILJET_API_SECRET`, and `EMAIL_FROM` locally and in the backend service's Render Environment settings. The sender address must be validated and active in Mailjet.
+    - Email delivery uses Mailjet's HTTPS API, so it does not rely on outbound SMTP ports blocked on Render Free.
     - Login requires a six-digit email verification code; codes expire after 10 minutes and allow up to five attempts.
     - New accounts also receive a welcome email with a verification code and cannot sign in until they verify the email.
     5. **Run the application:**
