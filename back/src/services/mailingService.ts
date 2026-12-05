@@ -1,4 +1,4 @@
-import nodemailer from "nodemailer";
+import { logger } from "../config/loggerSetup.js";
 
 type VerificationEmailOptions = {
   title: string;
@@ -65,32 +65,80 @@ export const buildVerificationEmail = ({
   </body>
 </html>`;
 
-// Send account emails through the configured Gmail SMTP credentials.
 export const sendMail = async (subject: string, body: string, email: string) => {
-  try {
-    // Set up the SMTP transporter using environment variables
-    const transporter = nodemailer.createTransport({
-      service: "gmail", 
-      auth: {
-        user: process.env.MAIL_USER,
-        pass: process.env.MAIL_PASSWORD,
-      },
-    });
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const from = process.env.EMAIL_FROM?.trim();
+  const missingEnvironmentVariables = [];
 
-    // Define the mail options
-    const mailOptions = {
-      from: process.env.MAIL_USER, // The email that sends the mail (from your .env file)
-      to: email, // The recipient email
-      subject: subject, // The subject of the email
-      html: body, // The body of the email in HTML format
-    };
-
-    // Send the email and wait for the response
-    const info = await transporter.sendMail(mailOptions);
-    console.log("Email sent: " + info.response); // Log the response from the mail server
-    return info.response; // Return the response for logging or further processing
-  } catch (error) {
-    console.error("Error sending email:", error); // Log the error
-    throw error; // Rethrow the error to handle it later in your application
+  if (!apiKey) missingEnvironmentVariables.push("RESEND_API_KEY");
+  if (!from) missingEnvironmentVariables.push("EMAIL_FROM");
+  if (missingEnvironmentVariables.length > 0) {
+    logger.error(
+      { missingEnvironmentVariables },
+      "Resend email configuration is incomplete.",
+    );
+    throw new Error("Email delivery configuration is incomplete.");
   }
+
+  let response: Response;
+  try {
+    response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from,
+        to: [email],
+        subject,
+        html: body,
+      }),
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch (error) {
+    logger.error(
+      { errorName: error instanceof Error ? error.name : typeof error },
+      "Resend Email API request failed before receiving a response.",
+    );
+    throw new Error("Resend Email API request failed.");
+  }
+
+  if (!response.ok) {
+    logger.error(
+      { status: response.status },
+      "Resend rejected the email request.",
+    );
+    throw new Error("Resend rejected the email request.");
+  }
+
+  let result: unknown;
+  try {
+    result = await response.json();
+  } catch (error) {
+    logger.error(
+      {
+        status: response.status,
+        errorName: error instanceof Error ? error.name : typeof error,
+      },
+      "Resend returned an unreadable success response.",
+    );
+    throw new Error("Resend returned an invalid response.");
+  }
+
+  if (
+    typeof result !== "object" ||
+    result === null ||
+    !("id" in result) ||
+    typeof result.id !== "string"
+  ) {
+    logger.error(
+      { status: response.status },
+      "Resend returned a success response without an email ID.",
+    );
+    throw new Error("Resend returned an invalid response.");
+  }
+
+  logger.info({ status: response.status }, "Email accepted by Resend.");
+  return result.id;
 };

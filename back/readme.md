@@ -50,15 +50,15 @@ Make sure you have the following installed:
     MONGODB_URI=mongodb://127.0.0.1:27017/choostek
     PORT=5000
     JWT_SECRET=<Your JWT Secret Key>
-    MAIL_USER=<Your Email Address>
-    MAIL_PASSWORD=<Your Email Password>
-    SMTP_HOST=smtp.gmail.com
+    RESEND_API_KEY=<Your Resend API key>
+    EMAIL_FROM=ChoosTek <no-reply@your-verified-domain.com>
     CORS_ORIGIN=http://localhost:5173
     GEMINI_API_KEY=<Google Gemini API key>
     ```
 
     - Keep the existing local database name to continue using its data. In production, set `MONGODB_URI` to your Atlas connection string in Render's Environment settings.
-    - Login requires a six-digit email verification code. Configure `MAIL_USER` and `MAIL_PASSWORD`; codes expire after 10 minutes and allow up to five attempts.
+    - Configure `RESEND_API_KEY` and `EMAIL_FROM` locally and in the backend service's Render Environment settings. `EMAIL_FROM` must use a sending domain verified in Resend.
+    - Login requires a six-digit email verification code; codes expire after 10 minutes and allow up to five attempts.
     - New accounts also receive a welcome email with a verification code and cannot sign in until they verify the email.
     5. **Run the application:**
 
