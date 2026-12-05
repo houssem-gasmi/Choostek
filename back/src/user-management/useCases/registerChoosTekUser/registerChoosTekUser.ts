@@ -26,6 +26,13 @@ type SignupChallengeDto = {
   expiresInSeconds: number;
 };
 
+class SignupEmailDeliveryError extends Error {
+  constructor() {
+    super("Could not deliver the signup verification email.");
+    this.name = "SignupEmailDeliveryError";
+  }
+}
+
 async function clearSignupOtp(userId: unknown, challengeId: string, clearCooldown = false) {
   const fields = clearCooldown ? { ...signupOtpFields, signupOtpSentAt: 1 } : signupOtpFields;
   await ChoosTekUser.updateOne(
@@ -79,9 +86,14 @@ async function issueSignupOtp(user: {
     );
     return challengeId;
   } catch (error) {
-    await clearSignupOtp(user._id, challengeId, true);
+    try {
+      await clearSignupOtp(user._id, challengeId, true);
+    } catch (cleanupError) {
+      logger.error({ error, cleanupError }, "Could not clear the failed signup verification challenge.");
+      throw cleanupError;
+    }
     logger.error({ error }, "Failed to send signup verification code.");
-    throw error;
+    throw new SignupEmailDeliveryError();
   }
 }
 
@@ -89,6 +101,7 @@ export const registerChoosTekUserController = async (
   req: Request,
   res: Response<ResponseResult<SignupChallengeDto>>
 ) => {
+  let newlyCreatedUserId: unknown;
   try {
     const { firstName, lastName, email, password, confirmPassword, phoneNumber, country } = req.body;
 
@@ -162,13 +175,30 @@ export const registerChoosTekUserController = async (
         emailVerified: false,
         signupOtpAttempts: 0,
       });
+      newlyCreatedUserId = user._id;
       logger.info("New unverified user account created.");
     }
 
     let challengeId: string | null;
     try {
       challengeId = await issueSignupOtp(user);
-    } catch {
+    } catch (error) {
+      if (error instanceof SignupEmailDeliveryError && newlyCreatedUserId !== undefined) {
+        try {
+          const cleanup = await ChoosTekUser.deleteOne({
+            _id: newlyCreatedUserId,
+            emailVerified: false,
+            signupOtpChallengeId: { $exists: false },
+            signupOtpHash: { $exists: false },
+            signupOtpSentAt: { $exists: false },
+          });
+          if (cleanup.deletedCount === 1) {
+            logger.info("Removed the new unverified account after signup email delivery failed.");
+          }
+        } catch (cleanupError) {
+          logger.error({ cleanupError }, "Could not remove the new unverified account after signup email delivery failed.");
+        }
+      }
       return res.status(503).json({
         message: "Could not send the verification code. Check the email configuration and try again.",
         status: 503,
