@@ -5,6 +5,36 @@ the MongoDB-backed catalogue, assemble a component list, keep a cart in the brow
 and request a profile-aware PC analysis from Gemini. The frontend and backend are
 separate TypeScript applications in this repository.
 
+## Application Screenshots
+
+### Home & Product Catalog
+<p align="center">
+  <img src="./home.png" width="48%" />
+  <img src="./catalog.png" width="48%" />
+</p>
+
+### Authentication
+<p align="center">
+  <img src="./login.png" width="48%" />
+  <img src="./auth.png" width="48%" />
+</p>
+
+### AI Features
+<p align="center">
+  <img src="./ai.png" width="48%" />
+  <img src="./ai%202.png" width="48%" />
+</p>
+
+### Admin Dashboard
+<p align="center">
+  <img src="./admin.png" width="48%" />
+  <img src="./admin2.png" width="48%" />
+</p>
+
+---
+
+
+
 ## Features
 
 - Component catalogue with category filters, search, product details, stock, and DT prices.
